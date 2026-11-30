@@ -199,6 +199,11 @@ def find_new_leads(target: int) -> int:
                 continue
             name = p.get("displayName", {}).get("text", "")
             website = p.get("websiteUri")
+            # chains and duplicate listings: one lead per business name / website
+            domain = urlparse(website).netloc.lower().removeprefix("www.") if website else None
+            if q1("SELECT 1 FROM out_leads WHERE lower(name) = lower(%s) OR (%s IS NOT NULL AND website ILIKE %s);",
+                  (name, domain, f"%{domain}%")):
+                continue
             email, src, home = find_email(website) if website else (None, None, "")
             if email and q1("SELECT 1 FROM out_suppression WHERE email = %s;", (email,)):
                 email = None
