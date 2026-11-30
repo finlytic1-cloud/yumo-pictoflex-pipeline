@@ -125,6 +125,21 @@ def companies_house(name: str) -> str | None:
     return None
 
 
+REG_RE = re.compile(r"(company\s*(no|number|reg(istration)?)\.?\s*:?\s*\d{6,8})|registered in england|"
+                    r"registered in scotland|registered office|\b(ltd|limited|llp)\b\.?", re.I)
+
+
+def registered_on_site(name: str, home_html: str) -> str | None:
+    """Without a Companies House key: UK companies must show their registered details on their
+    website, so 'Ltd' / 'Company No. 12345678' / 'Registered in England' counts as a company."""
+    text = (name or "") + " " + re.sub(r"<[^>]+>", " ", home_html or "")[-40000:]
+    m = REG_RE.search(text)
+    if not m:
+        return None
+    num = re.search(r"\b(\d{8}|SC\d{6}|OC\d{6})\b", text)
+    return num.group(1) if num and m.group(1) else "site"
+
+
 def audit(website: str | None, home_html: str, rating, reviews) -> dict:
     """Quick, honest checks a business owner will recognise."""
     a = {"has_website": bool(website), "findings": []}
@@ -187,7 +202,7 @@ def find_new_leads(target: int) -> int:
             email, src, home = find_email(website) if website else (None, None, "")
             if email and q1("SELECT 1 FROM out_suppression WHERE email = %s;", (email,)):
                 email = None
-            company = companies_house(name)
+            company = companies_house(name) or registered_on_site(name, home)
             email_ok = bool(email and company)
             a = audit(website, home, p.get("rating"), p.get("userRatingCount"))
             channel = "email" if email_ok else ("linkedin" if tier != "low" else "phone")

@@ -51,7 +51,9 @@ def auto():
     from zoneinfo import ZoneInfo
     now = dt.datetime.now(ZoneInfo("Europe/London"))
     setup()
-    if now.hour == 6 and now.weekday() < 5:     # leads + digest early, done before 08:00 sending
+    from common import q1
+    first_run = not q1("SELECT 1 FROM out_leads LIMIT 1;")
+    if first_run or (now.hour == 6 and now.weekday() < 5):     # leads + digest early, done before 08:00 sending
         if now.weekday() == 0:
             weekly()
         daily()
