@@ -1,0 +1,173 @@
+"""
+Shared bits for the Pictoflex outreach system: settings, database, Claude, logging.
+
+Self-contained (doesn't import the content pipeline's config), so the outreach
+jobs only need their own environment variables.
+"""
+import contextlib
+import json
+import logging
+import os
+import re
+import sys
+import time
+
+import psycopg2
+import psycopg2.extras
+import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", stream=sys.stdout)
+log = logging.getLogger("outreach")
+
+
+def env(name: str, default: str | None = None, required: bool = False) -> str:
+    val = os.environ.get(name, default)
+    if required and not val:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return val
+
+
+# ---------------------------------------------------------------- settings
+DRY_RUN = env("OUTREACH_DRY_RUN", "false").lower() in ("1", "true", "yes")   # build everything, send nothing
+PUBLIC_URL = env("OUTREACH_PUBLIC_URL", "").rstrip("/")          # the tracker web service, e.g. https://pictoflex-go.onrender.com
+CALENDLY_URL = env("CALENDLY_URL", "https://calendly.com/pictoflexlabs")
+NOTIFY_EMAIL = env("NOTIFY_EMAIL", "pictoflex1@gmail.com")                            # where "interested" replies and reports go
+DASHBOARD_KEY = env("DASHBOARD_KEY", "")                          # secret in the dashboard / logging links
+SENDER_NAME = env("SENDER_NAME", "Ronak Parmar")
+COMPANY_NAME = env("COMPANY_NAME", "Pictoflex Labs")
+COMPANY_SITE = env("COMPANY_SITE", "pictoflexlabs.co.uk")
+COMPANY_LOCATION = env("COMPANY_LOCATION", "London, UK")
+
+GOOGLE_API_KEY = env("GOOGLE_API_KEY", "")                        # Places API (New) + PageSpeed Insights
+COMPANIES_HOUSE_KEY = env("COMPANIES_HOUSE_KEY", "")              # free key from developer.company-information.service.gov.uk
+
+ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", "")
+CLAUDE_MODEL = env("CLAUDE_MODEL", "claude-sonnet-4-6")
+CLAUDE_MODEL_FAST = env("CLAUDE_MODEL_FAST", CLAUDE_MODEL)
+
+# Sending inboxes, as JSON:
+# [{"email": "...", "password": "...", "smtp_host": "...", "smtp_port": 465, "imap_host": "..."}]
+# Simpler for one Gmail account: set OUTREACH_GMAIL + OUTREACH_GMAIL_APP_PASSWORD instead.
+INBOXES = json.loads(env("OUTREACH_INBOXES", "[]") or "[]")
+if not INBOXES and env("OUTREACH_GMAIL") and env("OUTREACH_GMAIL_APP_PASSWORD"):
+    INBOXES = [{"email": env("OUTREACH_GMAIL"), "password": env("OUTREACH_GMAIL_APP_PASSWORD").replace(" ", ""),
+                "smtp_host": "smtp.gmail.com", "smtp_port": 465, "imap_host": "imap.gmail.com"}]
+START_DATE = env("OUTREACH_START_DATE", "")       # YYYY-MM-DD the inboxes started sending (drives warm-up)
+MAX_PER_INBOX = int(env("OUTREACH_MAX_PER_INBOX", "20"))     # Gmail: keep it low
+WARMUP_START = int(env("OUTREACH_WARMUP_START", "5"))         # emails/day on day one
+WARMUP_STEP = float(env("OUTREACH_WARMUP_STEP", "1"))         # extra emails/day added each day
+NEW_LEADS_PER_DAY = int(env("OUTREACH_NEW_LEADS_PER_DAY", "60"))
+
+# ---------------------------------------------------------------- tiers
+# Each tier: who to look for, and what we offer them.
+TIERS = {
+    "low": {
+        "label": "Local small businesses",
+        "offer": "a free professional website (they just pay £20-40/month hosting & care), Google Business Profile "
+                 "and review-request setup",
+        "price_hint": "from £20/month",
+        "queries": ["barber", "beauty salon", "nail salon", "takeaway", "plumber", "electrician", "dry cleaner",
+                    "mobile tyre fitting", "cleaning company", "florist", "driving school", "car wash", "locksmith"],
+    },
+    "mid": {
+        "label": "Established multi-staff businesses",
+        "offer": "automations that answer enquiries instantly, book appointments, chase no-shows and collect reviews "
+                 "(setup from £500, plus a monthly retainer)",
+        "price_hint": "£500-£2,000 setup + retainer",
+        "queries": ["dental practice", "physiotherapy clinic", "aesthetics clinic", "veterinary practice", "gym",
+                    "estate agent", "letting agent", "car garage", "private tutoring centre", "opticians",
+                    "wedding venue", "architects"],
+    },
+    "high": {
+        "label": "Higher-revenue firms",
+        "offer": "a bespoke system built around their biggest bottleneck - client intake, follow-ups, reporting or "
+                 "operations - fixed price, they own the code (from £2,000, plus a monthly retainer)",
+        "price_hint": "£2,000+ setup + retainer",
+        "queries": ["law firm", "solicitors", "accountants", "financial advisers", "private medical clinic",
+                    "property developer", "recruitment agency", "marketing agency", "logistics company",
+                    "commercial cleaning company", "manufacturer", "e-commerce brand"],
+    },
+}
+# London boroughs first, then other big UK cities. The lead finder walks through these over time.
+AREAS = [a.strip() for a in env("OUTREACH_AREAS", (
+    "Croydon,Sutton,Bromley,Merton,Kingston upon Thames,Wandsworth,Lambeth,Southwark,Westminster,Camden,"
+    "Islington,Hackney,Barnet,Harrow,Brent,Ealing,Hounslow,Richmond,Greenwich,Lewisham,"
+    "Manchester,Birmingham,Leeds,Bristol,Reading,Brighton,Guildford,Oxford,Cambridge,Milton Keynes"
+)).split(",") if a.strip()]
+
+
+# ---------------------------------------------------------------- database
+def _conn():
+    return psycopg2.connect(
+        host=env("SUPABASE_DB_HOST", required=True), port=env("SUPABASE_DB_PORT", "5432"),
+        user=env("SUPABASE_DB_USER", required=True), password=env("SUPABASE_DB_PASSWORD", required=True),
+        dbname=env("SUPABASE_DB_NAME", "postgres"), sslmode=env("SUPABASE_SSLMODE", "require"), connect_timeout=15,
+    )
+
+
+@contextlib.contextmanager
+def cursor(commit: bool = False):
+    conn = _conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            yield cur
+        if commit:
+            conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def q(sql: str, params: tuple = ()) -> list[dict]:
+    with cursor() as cur:
+        cur.execute(sql, params)
+        return cur.fetchall() if cur.description else []
+
+
+def q1(sql: str, params: tuple = ()) -> dict | None:
+    rows = q(sql, params)
+    return rows[0] if rows else None
+
+
+def x(sql: str, params: tuple = (), returning: bool = False):
+    with cursor(commit=True) as cur:
+        cur.execute(sql, params)
+        return cur.fetchone() if returning else None
+
+
+def event(lead_id: int | None, kind: str, message_id: int | None = None, meta: dict | None = None) -> None:
+    x("INSERT INTO out_events (lead_id, message_id, type, meta) VALUES (%s, %s, %s, %s);",
+      (lead_id, message_id, kind, json.dumps(meta or {})))
+
+
+# ---------------------------------------------------------------- Claude
+def claude(system: str, user: str, max_tokens: int = 1500, fast: bool = False) -> str:
+    for attempt in range(3):
+        resp = requests.post(
+            "https://api.anthropic.com/v1/messages",
+            headers={"x-api-key": ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01",
+                     "content-type": "application/json"},
+            json={"model": CLAUDE_MODEL_FAST if fast else CLAUDE_MODEL, "max_tokens": max_tokens,
+                  "system": system, "messages": [{"role": "user", "content": user}]},
+            timeout=120,
+        )
+        if resp.status_code == 429 or resp.status_code >= 500:
+            time.sleep(5 * (attempt + 1))
+            continue
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Anthropic {resp.status_code}: {resp.text[:300]}")
+        return "\n".join(b.get("text", "") for b in resp.json().get("content", []) if b.get("type") == "text")
+    raise RuntimeError("Anthropic kept failing")
+
+
+def claude_json(system: str, user: str, max_tokens: int = 1500, fast: bool = False) -> dict:
+    raw = claude(system, user, max_tokens, fast)
+    m = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw)
+    text = m.group(1) if m else raw
+    i, j = text.find("{"), text.rfind("}")
+    return json.loads(text[i:j + 1])
