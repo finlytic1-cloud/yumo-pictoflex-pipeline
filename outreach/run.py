@@ -5,6 +5,8 @@ Entry point for the Render cron jobs:
   python run.py daily     find + research new leads, send the LinkedIn/phone digest   (weekdays ~07:30)
   python run.py hourly    send this hour's slice of emails + follow-ups, then read replies (every hour)
   python run.py weekly    learning loop + weekly report                               (Mondays)
+  python run.py auto      run every hour: does "hourly", plus "daily" at 06:00 UK on weekdays and "weekly"
+                          on Monday 06:00 - so one Render cron job runs the whole system
 """
 import os
 import sys
@@ -44,5 +46,17 @@ def weekly():
     learn.run()
 
 
+def auto():
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    now = dt.datetime.now(ZoneInfo("Europe/London"))
+    setup()
+    if now.hour == 6 and now.weekday() < 5:     # leads + digest early, done before 08:00 sending
+        if now.weekday() == 0:
+            weekly()
+        daily()
+    hourly()
+
+
 if __name__ == "__main__":
-    {"setup": setup, "daily": daily, "hourly": hourly, "weekly": weekly}[sys.argv[1]]()
+    {"setup": setup, "daily": daily, "hourly": hourly, "weekly": weekly, "auto": auto}[sys.argv[1]]()
