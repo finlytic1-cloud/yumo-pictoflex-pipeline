@@ -7,6 +7,7 @@ Run daily (Render Cron Job, e.g. 12:00 UTC), after Stage 1. Publishes every
 every Pictoflex account. Instagram and Facebook get it as a Reel.
 """
 import json
+import os
 
 import requests
 
@@ -60,7 +61,9 @@ def main() -> None:
         if not urls:
             db.execute("UPDATE content_items SET status='failed', error_message='no video url' WHERE id=%s;", (post["id"],))
             continue
-        caption = f"{post.get('caption') or ''}\n\n{post.get('hashtags') or ''}".strip()
+        # every Reel points at one offer, so we can see whether Reels bring anyone in (src=reel on the audit form)
+        cta = os.environ.get("REEL_CTA", "Free audit of your business: link in bio.")
+        caption = f"{post.get('caption') or ''}\n\n{cta}\n\n{post.get('hashtags') or ''}".strip()
         try:
             result = publish(caption, urls[0])
         except Exception as exc:  # noqa: BLE001
