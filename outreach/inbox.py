@@ -8,6 +8,8 @@ sender address), classified by Claude, and the lead is updated:
   not interested / unsubscribe -> suppressed forever
 Bounces suppress the address. Out-of-office replies are ignored.
 """
+import datetime as dt
+import json
 import email
 import imaplib
 import re
@@ -57,10 +59,23 @@ def check_inbox(inbox: dict) -> int:
     handled = 0
     M = imaplib.IMAP4_SSL(inbox["imap_host"], int(inbox.get("imap_port", 993)))
     M.login(inbox["email"], inbox["password"])
-    M.select("INBOX")
-    typ, data = M.search(None, "UNSEEN")
-    for num in data[0].split():
-        typ, raw = M.fetch(num, "(RFC822)")
+    M.select("INBOX", readonly=True)       # never marks Ronak's own mail as read
+    key = f"imap_uid:{inbox['email']}"
+    state = q1("SELECT value FROM out_state WHERE key=%s;", (key,))
+    if state:
+        last = int(state["value"]["uid"])
+        typ, data = M.uid("SEARCH", None, f"UID {last + 1}:*")
+    else:   # first run: only look at the last 2 days, not the whole mailbox
+        last = 0
+        since = (dt.date.today() - dt.timedelta(days=2)).strftime("%d-%b-%Y")
+        typ, data = M.uid("SEARCH", None, f"SINCE {since}")
+    uids = sorted(int(u) for u in data[0].split() if int(u) > last)
+    for uid in uids:
+        x("INSERT INTO out_state (key, value) VALUES (%s, %s) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;",
+          (key, json.dumps({"uid": uid})))
+        typ, raw = M.uid("FETCH", str(uid), "(BODY.PEEK[])")
+        if not raw or not isinstance(raw[0], tuple):
+            continue
         msg = email.message_from_bytes(raw[0][1])
         sender_addr = parseaddr(msg.get("From", ""))[1].lower()
         subject = str(make_header(decode_header(msg.get("Subject", ""))))
