@@ -91,8 +91,14 @@ def build() -> tuple[str, list]:
         if not script:
             continue
         remember(lead, "phone", v, script)
-        items.append(f"• {lead['name']} - {lead['phone']} ({lead['category']}, {lead['area']})\n{script}\n"
-                     f"{_log_links(lead, ['call_made', 'call_interested', 'call_no', 'booked'])}\n")
+        follow = ""
+        mob = uk_mobile(lead["phone"])
+        if mob and PUBLIC_URL:   # only once they've said "send me the details" on the call - that's their consent
+            wa_text = (f"Hi, it's Ronak from Pictoflex Labs - thanks for the chat. As promised, here's the free audit "
+                       f"for {lead['name']}: {PUBLIC_URL}/a/{lead['token']}\nHappy to talk it through whenever suits.")
+            follow = f"  If they say 'send me details', WhatsApp it: https://wa.me/{mob}?text={quote(wa_text)}\n"
+        items.append(f"• {lead['name']} - {lead['phone']} ({lead['category']}, {lead['area']})\n{script}\n{follow}"
+                     f"{_log_links(lead, ['call_made', 'call_interested', 'call_no', 'whatsapp_sent', 'booked'])}\n")
     if items:
         parts += ["\nCALLS - best between 10-12 or 2-4\n"] + items
     return "\n".join(parts), writes
