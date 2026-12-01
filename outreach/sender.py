@@ -44,7 +44,7 @@ def sent_today(inbox: str) -> int:
 
 def _smtp_send(inbox: dict, to: str, subject: str, body: str, msg_id: str, in_reply_to: str | None) -> None:
     m = EmailMessage()
-    m["From"] = formataddr((f"{SENDER_NAME} | {COMPANY_NAME}", inbox["email"]))
+    m["From"] = formataddr((SENDER_NAME, inbox["email"]))      # a person's name looks like a person, not a mailing
     m["To"] = to
     m["Subject"] = subject
     m["Message-ID"] = msg_id
@@ -118,7 +118,7 @@ def run_hour() -> int:
         # follow-ups first (they go from the inbox that sent the first email)
         mine = [f for f in follow_ups if f["prev_inbox"] == inbox["email"]][:slice_n]
         for f in mine:
-            body = compose.follow_up(f, f["prev_subject"], f["prev_body"], f["next_step"]) + "\n" + compose.footer(f)
+            body = compose.follow_up(f, f["prev_subject"], f["prev_body"], f["next_step"]) + "\n" + compose.footer(f, f["next_step"])
             subj = f["prev_subject"] if f["prev_subject"].lower().startswith("re:") else "Re: " + f["prev_subject"]
             total += _send(inbox, f, f["next_step"], f["variant_id"], subj, body, f["prev_msgid"])
         for lead in _new_email_leads(slice_n - len(mine)):
@@ -128,7 +128,7 @@ def run_hour() -> int:
             except Exception as exc:  # noqa: BLE001
                 log.error("Compose failed for %s: %s", lead["name"], exc)
                 continue
-            total += _send(inbox, lead, 0, v["id"], msg["subject"], msg["body"] + "\n" + compose.footer(lead), None)
+            total += _send(inbox, lead, 0, v["id"], msg["subject"], msg["body"] + "\n" + compose.footer(lead, 0), None)
     log.info("Sent %d emails this hour (cap %d/inbox/day).", total, daily_cap())
     return total
 

@@ -1,7 +1,8 @@
 """
 Claude writes each message from the lead's research + the chosen variant.
 """
-from common import (CALENDLY_URL, COMPANY_NAME, COMPANY_SITE, PUBLIC_URL, SENDER_NAME, TIERS, claude_json)
+from common import (CALENDLY_URL, COMPANY_LOCATION, COMPANY_NAME, COMPANY_SITE, PUBLIC_URL, SENDER_NAME, TIERS,
+                    claude_json)
 
 RULES = f"""
 You write cold outreach for {COMPANY_NAME} ({COMPANY_SITE}), a small UK studio run by {SENDER_NAME} that builds
@@ -12,7 +13,13 @@ websites, automations and custom software for businesses. Rules:
   {COMPANY_NAME}. Estimates must be framed as rough ("roughly", "could be") and conservative.
 - Every sentence must agree with the facts. Don't praise something the facts don't support (35 reviews is not
   "strong"), don't contradict yourself, and don't guess what the business does beyond its category.
-- One clear call to action. Plain text, short paragraphs.
+- One clear call to action, answered by replying (e.g. "worth a quick chat?"). Plain text, 2-4 short paragraphs,
+  under 120 words. Start with "Hi," or "Hi {{first name}}," if a name is given.
+- Avoid spam-filter words and habits: no "free", "guarantee", "100%", "act now", "limited time", "no obligation",
+  "click here", "£££", no ALL CAPS, no exclamation marks, no emojis.
+- Subject: 2-6 words, lowercase except names, specific to them, no "re:" or "fwd:" tricks, no question-mark bait.
+- A short audit link is added as a P.S. automatically - you may mention "the quick audit below", but never ask
+  them to reply to receive it.
 - Don't include links, sign-off or unsubscribe line - they are added automatically.
 """.strip()
 
@@ -83,16 +90,15 @@ End with: "Reply STOP and I won't message again." Return ONLY JSON: {{"message":
     return out["message"].strip()[:600]
 
 
-def footer(lead: dict) -> str:
-    audit_link = f"{PUBLIC_URL}/a/{lead['token']}" if PUBLIC_URL else ""
-    book_link = f"{PUBLIC_URL}/b/{lead['token']}" if PUBLIC_URL else CALENDLY_URL
-    unsub = f"{PUBLIC_URL}/u/{lead['token']}" if PUBLIC_URL else "reply 'stop'"
-    lines = [""]
-    if audit_link:
-        lines.append(f"Your free audit: {audit_link}")
-    lines.append(f"Book 15 minutes: {book_link}")
-    if PUBLIC_URL:
-        lines.append(f"Recent local work: https://{COMPANY_SITE}/work")
-    lines += ["", f"{SENDER_NAME}", f"{COMPANY_NAME} · {COMPANY_SITE}", "",
-              f"Not relevant? {('Unsubscribe: ' + unsub) if PUBLIC_URL else 'Reply stop'} and I won't contact you again."]
+def footer(lead: dict, step: int = 0) -> str:
+    """Kept short and plain so it reads like a personal email, not a newsletter: at most one link,
+    on our own domain (shared hosting domains like onrender.com are a spam signal), and opt-out by reply."""
+    site = f"https://{COMPANY_SITE}"
+    lines = []
+    if step == 0 and PUBLIC_URL:
+        lines += ["", f"P.S. The short audit I put together for {lead['name']}: {site}/a/?t={lead['token']}"]
+    elif step == 1:
+        lines += ["", f"P.S. A couple of local businesses we've worked with: {site}/work"]
+    lines += ["", SENDER_NAME, f"{COMPANY_NAME} · {COMPANY_LOCATION}", COMPANY_SITE, "",
+              "Not relevant? Just reply \"no thanks\" and I won't email again."]
     return "\n".join(lines)

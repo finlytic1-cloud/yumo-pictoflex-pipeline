@@ -8,7 +8,7 @@ and tells Ronak straight away - these are warm leads.
 import json
 
 import leads
-from common import COMPANY_NAME, DASHBOARD_KEY, INBOXES, PUBLIC_URL, SENDER_NAME, event, log, q, x
+from common import COMPANY_NAME, COMPANY_SITE, DASHBOARD_KEY, INBOXES, PUBLIC_URL, SENDER_NAME, event, log, q, x
 from inbox import notify
 
 
@@ -21,12 +21,12 @@ def run() -> int:
         a["source"] = source
         x("UPDATE out_leads SET audit=%s, status='interested', updated_at=now() WHERE id=%s;", (json.dumps(a), lead["id"]))
         event(lead["id"], "reply_positive", meta={"inbound": True, "source": source})
-        audit_link = f"{PUBLIC_URL}/a/{lead['token']}"
+        audit_link = f"https://{COMPANY_SITE}/a/?t={lead['token']}"
         if INBOXES and lead.get("email"):
             import sender   # late import: sender pulls in compose/variants
             body = (f"Hi,\n\nThanks for asking for a free audit of {lead['name']}. Here it is:\n{audit_link}\n\n"
                     f"It shows what we found and what we'd fix first. If you'd like to talk it through, "
-                    f"just reply to this email or book 15 minutes here: {PUBLIC_URL}/b/{lead['token']}\n\n"
+                    f"just reply to this email and we'll find a time.\n\n"
                     f"{SENDER_NAME}\n{COMPANY_NAME}")
             try:
                 from email.utils import make_msgid
