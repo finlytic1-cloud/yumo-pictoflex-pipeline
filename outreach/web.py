@@ -140,6 +140,99 @@ def _guess_tier(text: str) -> str:
     return "mid"
 
 
+# One question at a time - much more likely to be finished than a full form.
+# Without JavaScript every step shows at once, so it still works as a normal form.
+QUIZ_HTML = """
+<style>
+.qz-bar{height:6px;background:var(--line);border-radius:3px;margin:4px 0 22px;overflow:hidden}
+.qz-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+.qz-step h1{font-size:26px;margin-bottom:8px}
+.qz-in{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg);
+  font:inherit;font-size:18px;margin:12px 0 6px}
+.qz-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:14px 0}
+.qz-chip{padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);
+  font:inherit;text-align:left;cursor:pointer}
+.qz-chip:hover,.qz-chip:focus-visible{border-color:var(--accent)}
+.qz-nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.qz-back{background:none;border:0;color:var(--muted);font:inherit;cursor:pointer;padding:10px 4px}
+.qz-skip{background:none;border:0;color:var(--accent);font:inherit;cursor:pointer;padding:10px 4px}
+.qz-err{color:var(--warn);min-height:1.4em;margin:2px 0 0;font-size:14px}
+.js .qz-step{display:none}.js .qz-step.on{display:block}
+.qz-step{margin-bottom:26px}
+</style>
+<form method="post" id="qz" novalidate>
+<input type="hidden" name="src" value="__SRC__">
+<input name="company_url" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+<div class="qz-bar" aria-hidden="true"><i id="qz-bar"></i></div>
+
+<div class="qz-step" data-q="name">
+  <h1>Get a free audit of your business</h1>
+  <p class="muted">4 quick questions. We check your website, Google listing and reviews, then send you what we'd fix first.</p>
+  <label for="qz-name"><b>What's your business called?</b></label>
+  <input class="qz-in" id="qz-name" name="name" autocomplete="organization" required>
+  <p class="qz-err"></p>
+  <div class="qz-nav"><button class="btn" type="button" data-next>Next</button></div>
+</div>
+
+<div class="qz-step" data-q="category">
+  <h1>What does it do?</h1>
+  <p class="muted">Tap one, or type your own.</p>
+  <div class="qz-chips">
+    <button class="qz-chip" type="button" data-pick="trades">Trades &amp; repairs</button>
+    <button class="qz-chip" type="button" data-pick="salon">Salon, barber or beauty</button>
+    <button class="qz-chip" type="button" data-pick="dental practice">Dental or health clinic</button>
+    <button class="qz-chip" type="button" data-pick="takeaway">Restaurant or takeaway</button>
+    <button class="qz-chip" type="button" data-pick="solicitors">Law or accounting firm</button>
+    <button class="qz-chip" type="button" data-pick="estate agent">Property or estate agent</button>
+  </div>
+  <input class="qz-in" id="qz-cat" name="category" placeholder="Something else? Type it here">
+  <p class="qz-err"></p>
+  <div class="qz-nav"><button class="btn" type="button" data-next>Next</button><button class="qz-back" type="button" data-back>Back</button></div>
+</div>
+
+<div class="qz-step" data-q="website">
+  <h1>Do you have a website?</h1>
+  <p class="muted">Just the address is fine, like yourbusiness.co.uk</p>
+  <input class="qz-in" id="qz-site" name="website" inputmode="url" autocomplete="url" placeholder="yourbusiness.co.uk">
+  <p class="qz-err"></p>
+  <div class="qz-nav"><button class="btn" type="button" data-next>Next</button><button class="qz-skip" type="button" data-skip>I don't have one</button><button class="qz-back" type="button" data-back>Back</button></div>
+</div>
+
+<div class="qz-step" data-q="email">
+  <h1>Where should we send it?</h1>
+  <p class="muted">Your audit arrives within the hour. No spam, no obligation.</p>
+  <input class="qz-in" id="qz-email" name="email" type="email" autocomplete="email" placeholder="you@yourbusiness.co.uk" required>
+  <input class="qz-in" id="qz-phone" name="phone" type="tel" autocomplete="tel" placeholder="Mobile (optional, for WhatsApp)">
+  <p class="qz-err"></p>
+  <div class="qz-nav"><button class="btn" type="submit">Send my free audit</button><button class="qz-back" type="button" data-back>Back</button></div>
+</div>
+</form>
+<p class="muted"><a style="color:var(--accent)" href="__WORK__">See what we've done for other local businesses</a> · __SITE__</p>
+<script>
+(function(){
+  var f=document.getElementById('qz'),steps=[].slice.call(f.querySelectorAll('.qz-step')),i=0,bar=document.getElementById('qz-bar');
+  document.documentElement.classList.add('js');
+  function show(n){i=Math.max(0,Math.min(n,steps.length-1));steps.forEach(function(s,k){s.classList.toggle('on',k===i)});
+    bar.style.width=((i+1)/steps.length*100)+'%';var inp=steps[i].querySelector('.qz-in');if(inp)setTimeout(function(){inp.focus()},30)}
+  function err(msg){steps[i].querySelector('.qz-err').textContent=msg||''}
+  function ok(){var q=steps[i].dataset.q;
+    if(q==='name'&&!f.name.value.trim()){err('Please add your business name.');return false}
+    if(q==='email'&&!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(f.email.value.trim())){err('Please check your email address.');return false}
+    err('');return true}
+  f.addEventListener('click',function(ev){var t=ev.target;
+    if(t.dataset.pick){f.category.value=t.dataset.pick;show(i+1)}
+    else if(t.hasAttribute('data-next')){if(ok())show(i+1)}
+    else if(t.hasAttribute('data-skip')){f.website.value='';show(i+1)}
+    else if(t.hasAttribute('data-back')){show(i-1)}});
+  f.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&ev.target.classList.contains('qz-in')&&i<steps.length-1){ev.preventDefault();if(ok())show(i+1)}});
+  f.addEventListener('submit',function(ev){if(!ok()){ev.preventDefault();return}
+    if(!f.name.value.trim()){ev.preventDefault();show(0);err('Please add your business name.')}});
+  show(0);
+})();
+</script>
+"""
+
+
 @app.route("/free-audit", methods=["GET", "POST"])
 def free_audit():
     src = re.sub(r"[^a-z0-9_-]", "", (request.values.get("src") or "")[:30].lower())
@@ -162,21 +255,8 @@ def free_audit():
            mail.lower(), json.dumps({"source": src or "direct"}), token))
         return page("Thanks", f"<h1>Thanks, {e(name)}.</h1><p>Your free audit will be in your inbox within the hour, "
                     f"from {e(SENDER_NAME)} at {e(COMPANY_NAME)}.</p>")
-    field = ("width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);"
-             "color:var(--fg);font:inherit;margin:6px 0 14px")
-    body = f"""<p class='muted'>{e(COMPANY_NAME)} · free audit</p><h1>Get a free audit of your business</h1>
-<p class='muted'>We check your website speed, Google listing, reviews and how you handle enquiries, then send you
-what we'd fix first. Takes you 30 seconds.</p>
-<div class='card'><form method='post'>
-<input type='hidden' name='src' value='{e(src)}'>
-<label>Business name<input style='{field}' name='name' required></label>
-<label>Website (if you have one)<input style='{field}' name='website' placeholder='yourbusiness.co.uk'></label>
-<label>What does the business do?<input style='{field}' name='category' placeholder='e.g. dental practice'></label>
-<label>Email<input style='{field}' name='email' type='email' required></label>
-<label>Phone (optional)<input style='{field}' name='phone' type='tel'></label>
-<input name='company_url' tabindex='-1' autocomplete='off' style='position:absolute;left:-9999px' aria-hidden='true'>
-<button class='btn' type='submit'>Send my free audit</button></form></div>
-<p class='muted'><a style='color:var(--accent)' href='/work'>See recent work</a> · {e(COMPANY_SITE)}</p>"""
+    body = (f"<p class='muted'>{e(COMPANY_NAME)} · free audit</p>"
+            + QUIZ_HTML.replace("__SRC__", e(src)).replace("__WORK__", "/work").replace("__SITE__", e(COMPANY_SITE)))
     return page(f"Free audit - {COMPANY_NAME}", body)
 
 
