@@ -45,6 +45,12 @@ def hourly():
     inbox.run()
 
 
+def digest_only():
+    setup()
+    import digest
+    digest.run()
+
+
 def weekly():
     import learn
     learn.run()
@@ -61,8 +67,12 @@ def auto():
         if now.weekday() == 0:
             weekly()
         daily()
+    elif now.weekday() < 5 and 7 <= now.hour < 17:
+        import digest              # the 6am list didn't arrive (e.g. email was down) - try again
+        if not digest.sent_today():
+            digest.run()
     hourly()
 
 
 if __name__ == "__main__":
-    {"setup": setup, "daily": daily, "hourly": hourly, "weekly": weekly, "auto": auto}[sys.argv[1]]()
+    {"setup": setup, "daily": daily, "digest": digest_only, "hourly": hourly, "weekly": weekly, "auto": auto}[sys.argv[1]]()

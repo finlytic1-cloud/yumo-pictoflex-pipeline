@@ -169,8 +169,15 @@ def claude(system: str, user: str, max_tokens: int = 1500, fast: bool = False) -
 
 
 def claude_json(system: str, user: str, max_tokens: int = 1500, fast: bool = False) -> dict:
-    raw = claude(system, user, max_tokens, fast)
-    m = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw)
-    text = m.group(1) if m else raw
-    i, j = text.find("{"), text.rfind("}")
-    return json.loads(text[i:j + 1])
+    last = None
+    for attempt in range(2):
+        raw = claude(system, user + ("" if not attempt else "\n\nReturn valid JSON only, with newlines escaped as \\n."),
+                     max_tokens + 400 * attempt, fast)
+        m = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw)
+        text = m.group(1) if m else raw
+        i, j = text.find("{"), text.rfind("}")
+        try:
+            return json.loads(text[i:j + 1], strict=False)
+        except ValueError as exc:
+            last = exc
+    raise ValueError(f"Claude didn't return valid JSON: {last}")

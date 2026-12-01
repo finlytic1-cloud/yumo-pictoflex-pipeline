@@ -41,18 +41,20 @@ def _strip_quote(body: str) -> str:
     return "\n".join(out).strip()[:2000]
 
 
-def notify(subject: str, body: str) -> None:
+def notify(subject: str, body: str) -> bool:
     if not NOTIFY_EMAIL or not INBOXES:
         log.info("NOTIFY: %s\n%s", subject, body)
-        return
+        return False
     import sender
     from email.utils import make_msgid
     inbox = INBOXES[0]
     try:
         sender._smtp_send(inbox, NOTIFY_EMAIL, f"[{COMPANY_NAME} outreach] {subject}", body,
                           make_msgid(domain=inbox["email"].split("@")[1]), None)
+        return True
     except Exception as exc:  # noqa: BLE001
         log.error("Notify failed: %s", exc)
+        return False
 
 
 def check_inbox(inbox: dict) -> int:

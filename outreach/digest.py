@@ -31,58 +31,93 @@ def _log_links(lead: dict, outcomes: list[str]) -> str:
     return "  Log: " + " | ".join(f"{o}: {PUBLIC_URL}/log/{lead['token']}/{o}?k={DASHBOARD_KEY}" for o in outcomes)
 
 
-def build() -> str:
+def _try(fn, lead):
+    try:
+        return fn()
+    except Exception as exc:  # noqa: BLE001  one bad lead must never sink the whole list
+        log.error("Digest: skipped %s: %s", lead["name"], exc)
+        return None
+
+
+def build() -> tuple[str, list]:
+    """Returns the email text and the database writes to make once it has actually been delivered."""
     variants.ensure_seeded()
-    parts = []
+    parts, writes = [], []
+
+    def remember(lead, channel, v, body):
+        writes.append((lead["id"], channel, v["id"], body))
+
     li = q("""SELECT * FROM out_leads WHERE status='ready' AND channel_hint='linkedin'
               ORDER BY CASE tier WHEN 'high' THEN 0 WHEN 'mid' THEN 1 ELSE 2 END, created_at LIMIT %s;""",
            (LINKEDIN_PER_DAY,))
-    if li:
-        parts.append("LINKEDIN - send these connection notes to the owner/director\n")
+    items = []
     for lead in li:
         v = variants.pick(lead["tier"], "linkedin")
-        note = compose.linkedin(lead, v)
+        note = _try(lambda: compose.linkedin(lead, v), lead)
+        if not note:
+            continue
         search = "https://www.google.com/search?q=" + quote_plus(f'site:linkedin.com/in "{lead["name"]}" (owner OR director OR founder OR partner)')
-        x("""INSERT INTO out_messages (lead_id, channel, variant_id, step, body, status)
-             VALUES (%s,'linkedin',%s,0,%s,'drafted');""", (lead["id"], v["id"], note))
-        x("UPDATE out_leads SET status='contacted', updated_at=now() WHERE id=%s;", (lead["id"],))
-        parts.append(f"• {lead['name']} ({lead['tier']}, {lead['category']}, {lead['area']})\n  Find them: {search}\n"
+        remember(lead, "linkedin", v, note)
+        items.append(f"• {lead['name']} ({lead['tier']}, {lead['category']}, {lead['area']})\n  Find them: {search}\n"
                      f"  Note: {note}\n{_log_links(lead, ['linkedin_sent', 'linkedin_reply', 'booked'])}\n")
+    if items:
+        parts += ["LINKEDIN - send these connection notes to the owner/director\n"] + items
 
     # WhatsApp: only registered companies (same UK rule as email) with a public business mobile.
     wa = [l for l in q("""SELECT * FROM out_leads WHERE status='ready' AND company_number IS NOT NULL
                           AND channel_hint IN ('phone','linkedin') AND phone IS NOT NULL
                           ORDER BY CASE tier WHEN 'high' THEN 0 WHEN 'mid' THEN 1 ELSE 2 END, created_at LIMIT 80;""")
-          if uk_mobile(l["phone"])][:WHATSAPP_PER_DAY]
-    if wa:
-        parts.append("\nWHATSAPP - tap the link, check the message, press send\n")
+          if uk_mobile(l["phone"]) and l["id"] not in {w[0] for w in writes}][:WHATSAPP_PER_DAY]
+    items = []
     for lead in wa:
         v = variants.pick(lead["tier"], "whatsapp")
-        msg = compose.whatsapp(lead, v)
-        x("""INSERT INTO out_messages (lead_id, channel, variant_id, step, body, status)
-             VALUES (%s,'whatsapp',%s,0,%s,'drafted');""", (lead["id"], v["id"], msg))
-        x("UPDATE out_leads SET status='contacted', updated_at=now() WHERE id=%s;", (lead["id"],))
-        parts.append(f"• {lead['name']} ({lead['tier']}, {lead['category']}, {lead['area']})\n"
+        msg = _try(lambda: compose.whatsapp(lead, v), lead)
+        if not msg:
+            continue
+        remember(lead, "whatsapp", v, msg)
+        items.append(f"• {lead['name']} ({lead['tier']}, {lead['category']}, {lead['area']})\n"
                      f"  Open WhatsApp: https://wa.me/{uk_mobile(lead['phone'])}?text={quote(msg)}\n"
                      f"  Message: {msg}\n{_log_links(lead, ['whatsapp_sent', 'whatsapp_reply', 'booked'])}\n")
+    if items:
+        parts += ["\nWHATSAPP - tap the link, check the message, press send\n"] + items
 
-    calls = q("""SELECT * FROM out_leads WHERE status='ready' AND channel_hint='phone' AND phone IS NOT NULL
-                 ORDER BY created_at LIMIT %s;""", (CALLS_PER_DAY,))
-    if calls:
-        parts.append("\nCALLS - best between 10-12 or 2-4\n")
+    calls = [l for l in q("""SELECT * FROM out_leads WHERE status='ready' AND channel_hint='phone' AND phone IS NOT NULL
+                             ORDER BY created_at LIMIT %s;""", (CALLS_PER_DAY + WHATSAPP_PER_DAY,))
+             if l["id"] not in {w[0] for w in writes}][:CALLS_PER_DAY]
+    items = []
     for lead in calls:
         v = variants.pick(lead["tier"], "phone")
-        script = compose.call_script(lead, v)
-        x("""INSERT INTO out_messages (lead_id, channel, variant_id, step, body, status)
-             VALUES (%s,'phone',%s,0,%s,'drafted');""", (lead["id"], v["id"], script))
-        x("UPDATE out_leads SET status='contacted', updated_at=now() WHERE id=%s;", (lead["id"],))
-        parts.append(f"• {lead['name']} - {lead['phone']} ({lead['category']}, {lead['area']})\n{script}\n"
+        script = _try(lambda: compose.call_script(lead, v), lead)
+        if not script:
+            continue
+        remember(lead, "phone", v, script)
+        items.append(f"• {lead['name']} - {lead['phone']} ({lead['category']}, {lead['area']})\n{script}\n"
                      f"{_log_links(lead, ['call_made', 'call_interested', 'call_no', 'booked'])}\n")
-    return "\n".join(parts)
+    if items:
+        parts += ["\nCALLS - best between 10-12 or 2-4\n"] + items
+    return "\n".join(parts), writes
 
 
 def run() -> None:
-    text = build()
-    if text.strip():
-        notify("Today's LinkedIn & calls", text)
-    log.info("Digest built (%d chars)", len(text))
+    text, writes = build()
+    if not text.strip():
+        log.info("Digest: nothing to send today")
+        return
+    if not notify("Today's LinkedIn, WhatsApp & calls", text):
+        log.error("Digest not delivered - leads stay in the queue for tomorrow")
+        return
+    for lead_id, channel, variant_id, body in writes:      # only now: you actually have the list
+        x("""INSERT INTO out_messages (lead_id, channel, variant_id, step, body, status)
+             VALUES (%s,%s,%s,0,%s,'drafted');""", (lead_id, channel, variant_id, body))
+        x("UPDATE out_leads SET status='contacted', updated_at=now() WHERE id=%s;", (lead_id,))
+    import datetime as dt, json
+    x("INSERT INTO out_state (key, value) VALUES ('digest_date', %s) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;",
+      (json.dumps({"date": dt.date.today().isoformat()}),))
+    log.info("Digest delivered: %d items (%d chars)", len(writes), len(text))
+
+
+def sent_today() -> bool:
+    import datetime as dt
+    from common import q1
+    row = q1("SELECT value FROM out_state WHERE key='digest_date';")
+    return bool(row and row["value"].get("date") == dt.date.today().isoformat())
