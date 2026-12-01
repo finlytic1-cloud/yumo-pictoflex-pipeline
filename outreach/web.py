@@ -22,9 +22,10 @@ app = Flask(__name__)
 e = html.escape
 
 STATUS_FOR = {"booked": "booked", "won": "won", "lost": "lost", "call_interested": "interested",
-              "linkedin_reply": "replied", "call_no": "lost", "whatsapp_reply": "replied"}
+              "linkedin_reply": "replied", "call_no": "lost", "whatsapp_reply": "replied",
+              "whatsapp_stop": "unsubscribed"}
 OUTCOMES = {"linkedin_sent", "linkedin_reply", "call_made", "call_interested", "call_no", "booked", "won", "lost",
-            "whatsapp_sent", "whatsapp_reply"}
+            "whatsapp_sent", "whatsapp_reply", "whatsapp_stop"}
 
 # Real client work only - shown on /work and linked from emails and audit pages.
 CASE_STUDIES = [

@@ -13,6 +13,7 @@ from inbox import notify
 LINKEDIN_PER_DAY = 8
 CALLS_PER_DAY = 8
 WHATSAPP_PER_DAY = 6
+WHATSAPP_SOLE_TRADERS_PER_DAY = 3     # Ronak's choice: allowed, but kept low (needs consent under PECR; risk accepted)
 
 
 def uk_mobile(phone: str | None) -> str | None:
@@ -63,11 +64,15 @@ def build() -> tuple[str, list]:
     if items:
         parts += ["LINKEDIN - send these connection notes to the owner/director\n"] + items
 
-    # WhatsApp: only registered companies (same UK rule as email) with a public business mobile.
-    wa = [l for l in q("""SELECT * FROM out_leads WHERE status='ready' AND company_number IS NOT NULL
-                          AND channel_hint IN ('phone','linkedin') AND phone IS NOT NULL
-                          ORDER BY CASE tier WHEN 'high' THEN 0 WHEN 'mid' THEN 1 ELSE 2 END, created_at LIMIT 80;""")
-          if uk_mobile(l["phone"]) and l["id"] not in {w[0] for w in writes}][:WHATSAPP_PER_DAY]
+    # WhatsApp: registered companies first, plus a few sole traders a day (kept low on purpose).
+    taken = {w[0] for w in writes}
+    pool = [l for l in q("""SELECT * FROM out_leads WHERE status='ready'
+                            AND channel_hint IN ('phone','linkedin') AND phone IS NOT NULL
+                            ORDER BY CASE tier WHEN 'high' THEN 0 WHEN 'mid' THEN 1 ELSE 2 END, created_at LIMIT 200;""")
+            if uk_mobile(l["phone"]) and l["id"] not in taken]
+    companies = [l for l in pool if l.get("company_number")]
+    sole = [l for l in pool if not l.get("company_number")][:WHATSAPP_SOLE_TRADERS_PER_DAY]
+    wa = (companies + sole)[:WHATSAPP_PER_DAY + WHATSAPP_SOLE_TRADERS_PER_DAY]
     items = []
     for lead in wa:
         v = variants.pick(lead["tier"], "whatsapp")
@@ -77,7 +82,7 @@ def build() -> tuple[str, list]:
         remember(lead, "whatsapp", v, msg)
         items.append(f"• {lead['name']} ({lead['tier']}, {lead['category']}, {lead['area']})\n"
                      f"  Open WhatsApp: https://wa.me/{uk_mobile(lead['phone'])}?text={quote(msg)}\n"
-                     f"  Message: {msg}\n{_log_links(lead, ['whatsapp_sent', 'whatsapp_reply', 'booked'])}\n")
+                     f"  Message: {msg}\n{_log_links(lead, ['whatsapp_sent', 'whatsapp_reply', 'whatsapp_stop', 'booked'])}\n")
     if items:
         parts += ["\nWHATSAPP - tap the link, check the message, press send\n"] + items
 
