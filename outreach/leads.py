@@ -188,6 +188,26 @@ def audit(website: str | None, home_html: str, rating, reviews) -> dict:
     return a
 
 
+def recheck_companies(limit: int = 40) -> int:
+    """Leads found before the Companies House key existed: check them now, and let the
+    registered companies with an email address join the email queue."""
+    if not COMPANIES_HOUSE_KEY:
+        return 0
+    rows = q("""SELECT id, name, email, tier FROM out_leads WHERE status='ready' AND company_number IS NULL
+                AND email IS NOT NULL AND NOT email_ok AND NOT (audit ? 'ch_checked') ORDER BY created_at LIMIT %s;""", (limit,))
+    moved = 0
+    for r in rows:
+        num = companies_house(r["name"])
+        if num:
+            x("UPDATE out_leads SET company_number=%s, email_ok=TRUE, channel_hint='email', updated_at=now() WHERE id=%s;",
+              (num, r["id"]))
+            moved += 1
+        x("UPDATE out_leads SET audit = coalesce(audit,'{}'::jsonb) || '{\"ch_checked\": true}'::jsonb WHERE id=%s;", (r["id"],))
+        time.sleep(0.6)     # Companies House allows 600 requests / 5 minutes
+    log.info("Companies House recheck: %d of %d leads now verified for email", moved, len(rows))
+    return moved
+
+
 # ---------------------------------------------------------------- main
 def find_new_leads(target: int) -> int:
     added, searches = 0, 0

@@ -39,6 +39,8 @@ def hourly():
     import inbox
     import sender
     inbound.run()
+    import leads
+    leads.recheck_companies()
     sender.run_hour()
     inbox.run()
 
