@@ -10,6 +10,7 @@ Finding and researching leads.
 """
 import html
 import json
+import random
 import re
 import secrets
 import time
@@ -18,7 +19,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
-from common import (AREAS, COMPANIES_HOUSE_KEY, GOOGLE_API_KEY, TIERS, log, q, q1, x)
+from common import (AREAS, COMPANIES_HOUSE_KEY, GOOGLE_API_KEY, TIER_SPLIT, TIERS, log, q, q1, x)
 
 UA = {"User-Agent": "Mozilla/5.0 (compatible; PictoflexAuditBot/1.0; +https://pictoflexlabs.co.uk)"}
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -34,13 +35,16 @@ BOOKING_WORDS = ("book now", "book online", "book an appointment", "booking", "s
 def _next_search() -> tuple[str, str, str]:
     """Rotate (tier, query, area). Tiers alternate so all three keep getting fresh leads."""
     state = q1("SELECT value FROM out_state WHERE key = 'search_cursor';")
-    n = int(state["value"]["n"]) if state else 0
+    st = dict(state["value"]) if state else {}
+    # tier by the split (OUTREACH_TIER_SPLIT), then that tier's own counter walks its queries and areas
+    tiers = [t for t in TIERS if TIER_SPLIT.get(t, 0) > 0] or list(TIERS)
+    tier = random.choices(tiers, weights=[TIER_SPLIT.get(t, 1) for t in tiers])[0]
+    k = int(st.get(tier, int(st.get("n", 0)) // 3))   # carry on from the old even rotation
+    st[tier] = k + 1
+    st["n"] = int(st.get("n", 0)) + 1
     x("INSERT INTO out_state (key, value) VALUES ('search_cursor', %s) "
-      "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;", (json.dumps({"n": n + 1}),))
-    tiers = list(TIERS)
-    tier = tiers[n % len(tiers)]
+      "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;", (json.dumps(st),))
     queries = TIERS[tier]["queries"]
-    k = n // len(tiers)
     query = queries[k % len(queries)]
     area = AREAS[(k // len(queries)) % len(AREAS)]
     return tier, query, area

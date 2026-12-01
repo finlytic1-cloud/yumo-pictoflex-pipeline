@@ -10,6 +10,8 @@ websites, automations and custom software for businesses. Rules:
   ("revolutionise", "game-changer", "skyrocket"), no exclamation marks, no emojis, no fake familiarity.
 - Use ONLY the facts given about the business. Never invent numbers, clients, results or testimonials about
   {COMPANY_NAME}. Estimates must be framed as rough ("roughly", "could be") and conservative.
+- Every sentence must agree with the facts. Don't praise something the facts don't support (35 reviews is not
+  "strong"), don't contradict yourself, and don't guess what the business does beyond its category.
 - One clear call to action. Plain text, short paragraphs.
 - Don't include links, sign-off or unsubscribe line - they are added automatically.
 """.strip()
@@ -71,6 +73,16 @@ Return ONLY JSON: {{"script": "..."}}""", max_tokens=600, fast=True)
     return out["script"].strip()
 
 
+def whatsapp(lead: dict, variant: dict) -> str:
+    spec = variant["spec"]
+    out = claude_json(RULES, f"""
+{_facts(lead)}
+Write a first WhatsApp message to this business from {SENDER_NAME}. Angle: {spec['angle']}. Tone: {spec['tone']}.
+CTA: {spec['cta']}. 2-4 short sentences, under 400 characters, no links. Say who you are in the first line.
+End with: "Reply STOP and I won't message again." Return ONLY JSON: {{"message": "..."}}""", max_tokens=300, fast=True)
+    return out["message"].strip()[:600]
+
+
 def footer(lead: dict) -> str:
     audit_link = f"{PUBLIC_URL}/a/{lead['token']}" if PUBLIC_URL else ""
     book_link = f"{PUBLIC_URL}/b/{lead['token']}" if PUBLIC_URL else CALENDLY_URL
@@ -79,6 +91,8 @@ def footer(lead: dict) -> str:
     if audit_link:
         lines.append(f"Your free audit: {audit_link}")
     lines.append(f"Book 15 minutes: {book_link}")
+    if PUBLIC_URL:
+        lines.append(f"Recent local work: {PUBLIC_URL}/work")
     lines += ["", f"{SENDER_NAME}", f"{COMPANY_NAME} · {COMPANY_SITE}", "",
               f"Not relevant? {('Unsubscribe: ' + unsub) if PUBLIC_URL else 'Reply stop'} and I won't contact you again."]
     return "\n".join(lines)

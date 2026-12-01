@@ -34,6 +34,14 @@ SEED = {
         {"name": "value-first", "angle": "Offer the free audit you've already done for them.",
          "tone": "generous", "cta": "Happy to send it over?", "length": "under 280 characters", "subject_style": ""},
     ],
+    "whatsapp": [
+        {"name": "wa-audit-finding", "angle": "One specific finding from their audit and an offer to fix it.",
+         "tone": "local, friendly, brief", "cta": "Want me to send you the free audit?", "length": "2-4 sentences",
+         "subject_style": ""},
+        {"name": "wa-free-website", "angle": "Free website, they only pay a small monthly care fee.",
+         "tone": "straightforward", "cta": "Shall I send a quick mock-up?", "length": "2-4 sentences",
+         "subject_style": ""},
+    ],
     "phone": [
         {"name": "audit-call", "angle": "Call about one specific finding, offer to fix it this week.",
          "tone": "local, friendly", "cta": "Book a 15-minute look", "length": "30-second opener + 3 objection answers",
@@ -55,7 +63,8 @@ def ensure_seeded() -> None:
                       (tier, channel, v["name"], json.dumps(v)))
 
 
-WIN_TYPES = ("reply_positive", "booking_click", "booked", "won", "linkedin_reply", "call_interested")
+WIN_TYPES = ("reply_positive", "booking_click", "booked", "won", "linkedin_reply", "call_interested",
+             "whatsapp_reply", "whatsapp_click")
 
 
 def stats(tier: str | None = None, channel: str | None = None) -> list[dict]:

@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import compose
 import variants
-from common import (COMPANY_NAME, DRY_RUN, INBOXES, MAX_PER_INBOX, SENDER_NAME, START_DATE, WARMUP_START,
+from common import (TIER_SPLIT, COMPANY_NAME, DRY_RUN, INBOXES, MAX_PER_INBOX, SENDER_NAME, START_DATE, WARMUP_START,
                     WARMUP_STEP, event, log, q, q1, x)
 
 UK = ZoneInfo("Europe/London")
@@ -79,14 +79,22 @@ def _due_follow_ups() -> list[dict]:
 
 
 def _new_email_leads(limit: int) -> list[dict]:
-    # Spread across tiers so every tier keeps getting tested.
-    return q("""
-        SELECT * FROM (
-            SELECT l.*, ROW_NUMBER() OVER (PARTITION BY tier ORDER BY created_at) AS rn
-            FROM out_leads l
-            WHERE status = 'ready' AND email_ok AND email IS NOT NULL
-              AND NOT EXISTS (SELECT 1 FROM out_suppression s WHERE s.email = l.email)
-        ) t ORDER BY rn, tier LIMIT %s;""", (limit,))
+    """Pick leads by the tier split (OUTREACH_TIER_SPLIT), falling back to any tier that has leads waiting."""
+    pool = {}
+    for row in q("""SELECT l.* FROM out_leads l
+                    WHERE status = 'ready' AND email_ok AND email IS NOT NULL
+                      AND NOT EXISTS (SELECT 1 FROM out_suppression s WHERE s.email = l.email)
+                    ORDER BY created_at LIMIT 300;"""):
+        pool.setdefault(row["tier"], []).append(row)
+    picked = []
+    while len(picked) < limit:
+        tiers = [t for t in pool if pool[t]]
+        if not tiers:
+            break
+        weights = [TIER_SPLIT.get(t, 1) or 0.01 for t in tiers]
+        t = random.choices(tiers, weights=weights)[0]
+        picked.append(pool[t].pop(0))
+    return picked
 
 
 def run_hour() -> int:

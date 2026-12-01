@@ -8,19 +8,37 @@ Small web service (Render free web service):
 """
 import html
 import json
+import re
+import secrets
 from urllib.parse import quote
 
 from flask import Flask, abort, redirect, request
 
 import variants
-from common import (CALENDLY_URL, COMPANY_NAME, COMPANY_SITE, DASHBOARD_KEY, SENDER_NAME, event, q, q1, x)
+from common import (CALENDLY_URL, COMPANY_NAME, COMPANY_SITE, DASHBOARD_KEY, SENDER_NAME, TIERS, WHATSAPP_NUMBER,
+                    event, q, q1, x)
 
 app = Flask(__name__)
 e = html.escape
 
 STATUS_FOR = {"booked": "booked", "won": "won", "lost": "lost", "call_interested": "interested",
-              "linkedin_reply": "replied", "call_no": "lost"}
-OUTCOMES = {"linkedin_sent", "linkedin_reply", "call_made", "call_interested", "call_no", "booked", "won", "lost"}
+              "linkedin_reply": "replied", "call_no": "lost", "whatsapp_reply": "replied"}
+OUTCOMES = {"linkedin_sent", "linkedin_reply", "call_made", "call_interested", "call_no", "booked", "won", "lost",
+            "whatsapp_sent", "whatsapp_reply"}
+
+# Real client work only - shown on /work and linked from emails and audit pages.
+CASE_STUDIES = [
+    {"name": "Anytime Mobile Tyres 24/7", "where": "Mobile tyre repair · Harrow & Wembley",
+     "link": "https://anytimetyreslondon.co.uk",
+     "result": "150% more calls and business since the new site and listings went live",
+     "did": ["Designed and built a new website, live at anytimetyreslondon.co.uk",
+             "Listed the business on Apple Maps, Bing, Yell and local directories so more searches find it",
+             "Look after hosting, security and updates every month"]},
+    {"name": "London Quality Cleaners", "where": "Dry cleaner · Thornton Heath",
+     "link": None,
+     "did": ["Designed and built a new website",
+             "Set up automatic text messages that tell customers when their order is ready to collect"]},
+]
 
 BASE_CSS = """
 :root{--bg:#0b0b12;--card:#14141f;--line:#26263a;--fg:#ececf5;--muted:#9a9ab3;--accent:#9666ff;--good:#3ce196;--warn:#ffb347}
@@ -71,7 +89,9 @@ def audit_page(token):
 <div class='card'><h2 style='margin-top:0'>What we'd do</h2>
 <p>Fix the above, then set up the automations that answer enquiries instantly, book people in and ask happy
 customers for reviews - so you win more work without more admin. Fixed price, agreed up front.</p>
-<p><a class='btn' href='/b/{e(token)}'>Book a free 15-minute call</a></p></div>
+<p style='display:flex;gap:10px;flex-wrap:wrap'><a class='btn' href='/b/{e(token)}'>Book a free 15-minute call</a>
+<a class='btn' style='background:#1f9d55' href='/w/{e(token)}'>Chat on WhatsApp</a></p></div>
+<p class='muted'>See what we've done for other local businesses: <a style='color:var(--accent)' href='/work'>recent work</a></p>
 <p class='muted'>{e(SENDER_NAME)} · {e(COMPANY_NAME)} · {e(COMPANY_SITE)} ·
 <a class='muted' href='/u/{e(token)}'>Don't contact me again</a></p>"""
     return page(f"{lead['name']} - free audit", body)
@@ -82,6 +102,82 @@ def book(token):
     lead = lead_by_token(token)
     event(lead["id"], "booking_click")
     return redirect(f"{CALENDLY_URL}?utm_source=outreach&utm_content={quote(token)}", code=302)
+
+
+@app.get("/w/<token>")
+def whatsapp(token):
+    lead = lead_by_token(token)
+    event(lead["id"], "whatsapp_click")
+    text = f"Hi {SENDER_NAME.split()[0]}, I've seen the free audit for {lead['name']} and I'd like to talk about it."
+    return redirect(f"https://wa.me/{WHATSAPP_NUMBER}?text={quote(text)}", code=302)
+
+
+@app.get("/work")
+def work():
+    cards = "".join(
+        f"<div class='card'><h2 style='margin-top:0'>{e(c['name'])}</h2><p class='muted'>{e(c['where'])}</p>"
+        + (f"<p style='font-size:22px;font-weight:700;color:var(--good);margin:4px 0 8px'>{e(c['result'])}</p>"
+           if c.get("result") else "")
+        + "".join(f"<div class='item'><span class='dot' style='background:var(--good)'></span><div>{e(d)}</div></div>"
+                  for d in c["did"])
+        + (f"<p style='margin-bottom:0'><a style='color:var(--accent)' href='{e(c['link'])}'>See the site</a></p>"
+           if c["link"] else "") + "</div>"
+        for c in CASE_STUDIES)
+    body = (f"<p class='muted'>{e(COMPANY_NAME)} · recent work</p><h1>Local businesses we work with</h1>"
+            f"<p class='muted'>Websites, listings and small automations that bring in and keep customers.</p>{cards}"
+            f"<div class='card'><h2 style='margin-top:0'>Want the same for your business?</h2>"
+            f"<p>Get a free audit of your website and Google listing. No obligation.</p>"
+            f"<p><a class='btn' href='/free-audit?src=work'>Get my free audit</a></p></div>"
+            f"<p class='muted'>{e(SENDER_NAME)} · {e(COMPANY_NAME)} · {e(COMPANY_SITE)}</p>")
+    return page(f"{COMPANY_NAME} - recent work", body)
+
+
+def _guess_tier(text: str) -> str:
+    t = (text or "").lower()
+    for tier in ("high", "mid", "low"):
+        if any(qr in t for qr in TIERS[tier]["queries"]):
+            return tier
+    return "mid"
+
+
+@app.route("/free-audit", methods=["GET", "POST"])
+def free_audit():
+    src = re.sub(r"[^a-z0-9_-]", "", (request.values.get("src") or "")[:30].lower())
+    if request.method == "POST":
+        f = request.form
+        name, site, mail = (f.get("name") or "").strip()[:120], (f.get("website") or "").strip()[:200], (f.get("email") or "").strip()[:200]
+        if f.get("company_url"):        # honeypot - bots fill every field
+            return page("Thanks", "<h1>Thanks.</h1>")
+        if not name or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", mail):
+            return page("Free audit", "<h1>Almost there</h1><p>Please add your business name and a valid email.</p>"
+                        "<p><a class='btn' href='/free-audit'>Back</a></p>"), 400
+        if site and not site.startswith("http"):
+            site = "https://" + site
+        token = secrets.token_urlsafe(9)
+        what = (f.get("category") or "").strip()[:120]
+        x("""INSERT INTO out_leads (place_id, name, tier, category, area, website, phone, email, email_ok, audit, token,
+                                    status, channel_hint)
+             VALUES (%s,%s,%s,%s,'Inbound',%s,%s,%s,FALSE,%s,%s,'inbound','inbound');""",
+          ("inbound:" + token, name, _guess_tier(what), what, site or None, (f.get("phone") or "").strip()[:40] or None,
+           mail.lower(), json.dumps({"source": src or "direct"}), token))
+        return page("Thanks", f"<h1>Thanks, {e(name)}.</h1><p>Your free audit will be in your inbox within the hour, "
+                    f"from {e(SENDER_NAME)} at {e(COMPANY_NAME)}.</p>")
+    field = ("width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);"
+             "color:var(--fg);font:inherit;margin:6px 0 14px")
+    body = f"""<p class='muted'>{e(COMPANY_NAME)} · free audit</p><h1>Get a free audit of your business</h1>
+<p class='muted'>We check your website speed, Google listing, reviews and how you handle enquiries, then send you
+what we'd fix first. Takes you 30 seconds.</p>
+<div class='card'><form method='post'>
+<input type='hidden' name='src' value='{e(src)}'>
+<label>Business name<input style='{field}' name='name' required></label>
+<label>Website (if you have one)<input style='{field}' name='website' placeholder='yourbusiness.co.uk'></label>
+<label>What does the business do?<input style='{field}' name='category' placeholder='e.g. dental practice'></label>
+<label>Email<input style='{field}' name='email' type='email' required></label>
+<label>Phone (optional)<input style='{field}' name='phone' type='tel'></label>
+<input name='company_url' tabindex='-1' autocomplete='off' style='position:absolute;left:-9999px' aria-hidden='true'>
+<button class='btn' type='submit'>Send my free audit</button></form></div>
+<p class='muted'><a style='color:var(--accent)' href='/work'>See recent work</a> · {e(COMPANY_SITE)}</p>"""
+    return page(f"Free audit - {COMPANY_NAME}", body)
 
 
 @app.route("/u/<token>", methods=["GET", "POST"])
@@ -124,12 +220,12 @@ def dashboard():
     rows = "".join(f"<tr><td>{e(f['tier'])}</td><td class='num'>{f['leads']}</td><td class='num'>{f['contacted']}</td>"
                    f"<td class='num'>{f['positive']}</td><td class='num'>{f['booked']}</td><td class='num'>{f['won']}</td></tr>"
                    for f in funnel)
-    html_parts = [f"<h1>Outreach</h1><p class='muted'>What's working, by tier and channel.</p>"
+    html_parts = [f"<h1>Outreach</h1><p class='muted'>What's working, by tier and channel. <a href='/drafts?k={e(DASHBOARD_KEY)}' style='color:var(--accent)'>Read the emails</a></p>"
                   f"<div class='card'><table><tr><th>Tier</th><th class='num'>Leads</th><th class='num'>Contacted</th>"
                   f"<th class='num'>Positive</th><th class='num'>Booked</th><th class='num'>Won</th></tr>{rows}</table></div>"]
     stats = variants.stats()
     for tier in ("high", "mid", "low"):
-        for channel in ("email", "linkedin", "phone"):
+        for channel in ("email", "whatsapp", "linkedin", "phone"):
             vs = [s for s in stats if s["tier"] == tier and s["channel"] == channel]
             if not vs or not any(s["tried"] for s in vs):
                 continue
@@ -155,3 +251,27 @@ def dashboard():
         html_parts.append(f"<h2>Latest weekly report</h2><div class='card'><pre style='white-space:pre-wrap;"
                           f"font:13px/1.5 ui-monospace,monospace;margin:0'>{e(learn['summary'])}</pre></div>")
     return page("Outreach dashboard", "".join(html_parts))
+
+
+@app.get("/drafts")
+def drafts():
+    """Every email the system has written (drafted in test mode, or sent), newest first."""
+    if not DASHBOARD_KEY or request.args.get("k") != DASHBOARD_KEY:
+        abort(403)
+    rows = q("""SELECT m.subject, m.body, m.status, m.step, m.to_email, m.created_at, l.name, l.tier, l.category,
+                       l.area, l.token, v.name AS variant
+                FROM out_messages m JOIN out_leads l ON l.id = m.lead_id LEFT JOIN out_variants v ON v.id = m.variant_id
+                WHERE m.channel = 'email' ORDER BY m.id DESC LIMIT 50;""")
+    cards = "".join(
+        f"<div class='card'><div class='muted' style='font-size:13px'>{e(r['tier'])} · {e(r['category'] or '')}, "
+        f"{e(r['area'] or '')} · style: <b>{e(r['variant'] or '-')}</b> · {e(r['status'])}"
+        f"{' · follow-up ' + str(r['step']) if r['step'] else ''}</div>"
+        f"<h2 style='margin:8px 0 2px'>{e(r['name'])}</h2>"
+        f"<div class='muted'>To: {e(r['to_email'] or '')}</div>"
+        f"<p><b>Subject:</b> {e(r['subject'] or '')}</p>"
+        f"<pre style='white-space:pre-wrap;font:15px/1.55 Inter,system-ui,sans-serif;margin:0'>{e(r['body'] or '')}</pre>"
+        f"<p style='margin-bottom:0'><a href='/a/{e(r['token'])}' style='color:var(--accent)'>Their audit page</a></p></div>"
+        for r in rows)
+    return page("Outreach drafts", f"<h1>Emails</h1><p class='muted'>Newest first. In test mode these are drafts "
+                f"only - nothing has been sent. <a href='/dashboard?k={e(DASHBOARD_KEY)}' style='color:var(--accent)'>"
+                f"Dashboard</a></p>{cards or '<p>No emails yet.</p>'}")

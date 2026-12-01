@@ -35,8 +35,10 @@ def daily():
 
 
 def hourly():
+    import inbound
     import inbox
     import sender
+    inbound.run()
     sender.run_hour()
     inbox.run()
 

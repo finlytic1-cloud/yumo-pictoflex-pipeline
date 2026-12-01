@@ -60,6 +60,9 @@ MAX_PER_INBOX = int(env("OUTREACH_MAX_PER_INBOX", "20"))     # Gmail: keep it lo
 WARMUP_START = int(env("OUTREACH_WARMUP_START", "5"))         # emails/day on day one
 WARMUP_STEP = float(env("OUTREACH_WARMUP_STEP", "1"))         # extra emails/day added each day
 NEW_LEADS_PER_DAY = int(env("OUTREACH_NEW_LEADS_PER_DAY", "60"))
+# share of new leads and emails per tier, e.g. "high:50,mid:40,low:10"
+TIER_SPLIT = {k.strip(): float(v) for k, v in (p.split(":") for p in env("OUTREACH_TIER_SPLIT", "high:50,mid:40,low:10").split(","))}
+WHATSAPP_NUMBER = env("WHATSAPP_NUMBER", "447405644371")      # international format, no +
 
 # ---------------------------------------------------------------- tiers
 # Each tier: who to look for, and what we offer them.
