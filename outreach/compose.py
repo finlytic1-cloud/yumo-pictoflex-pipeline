@@ -92,7 +92,7 @@ def footer(lead: dict) -> str:
         lines.append(f"Your free audit: {audit_link}")
     lines.append(f"Book 15 minutes: {book_link}")
     if PUBLIC_URL:
-        lines.append(f"Recent local work: {PUBLIC_URL}/work")
+        lines.append(f"Recent local work: https://{COMPANY_SITE}/work")
     lines += ["", f"{SENDER_NAME}", f"{COMPANY_NAME} · {COMPANY_SITE}", "",
               f"Not relevant? {('Unsubscribe: ' + unsub) if PUBLIC_URL else 'Reply stop'} and I won't contact you again."]
     return "\n".join(lines)
