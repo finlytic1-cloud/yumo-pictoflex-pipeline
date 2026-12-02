@@ -8,6 +8,7 @@ isn't set or a request fails, the video simply goes out without a voice.
 import os
 import re
 import subprocess
+import time
 
 import requests
 
@@ -59,16 +60,30 @@ def _pick_voice() -> str:
 
 
 def _tts(text: str, out_path: str) -> str | None:
-    resp = requests.post(
-        f"{BASE}/text-to-speech/{_pick_voice()}",
-        headers=_headers(),
-        json={"text": text, "language": "en", "output_format": "mp3",
-              "instruct": "confident, warm British advert narrator",
-              "voice_settings": {"speed": 1.05}, "tail_pad_s": 0.1},
-        timeout=300,
-    )
-    if resp.status_code != 200:
+    # VoiceFinder sometimes fails a request (502 on 1 Dec 2026) - retry before giving up
+    resp = None
+    for attempt, wait in enumerate((0, 10, 30, 60, 120)):
+        if wait:
+            log.info("VoiceFinder retry %d in %ds", attempt, wait)
+            time.sleep(wait)
+        try:
+            resp = requests.post(
+                f"{BASE}/text-to-speech/{_pick_voice()}",
+                headers=_headers(),
+                json={"text": text, "language": "en", "output_format": "mp3",
+                      "instruct": "confident, warm British advert narrator",
+                      "voice_settings": {"speed": 1.05}, "tail_pad_s": 0.1},
+                timeout=300,
+            )
+        except requests.RequestException as exc:
+            log.warning("VoiceFinder request failed: %s", exc)
+            continue
+        if resp.status_code == 200:
+            break
         log.error("VoiceFinder %s: %s", resp.status_code, resp.text[:400])
+        if resp.status_code < 500 and resp.status_code != 429:
+            return None            # a real error (bad key, bad voice) - retrying won't help
+    if resp is None or resp.status_code != 200:
         return None
     with open(out_path, "wb") as fh:
         fh.write(resp.content)
@@ -93,7 +108,8 @@ def build_lines(spec: dict, cues: dict, ff: str, tmp: str, total: float) -> list
     for i, key in enumerate(keys):
         path = _tts(vo[key].strip(), os.path.join(tmp, f"vo_{key}.mp3"))
         if not path:
-            return []          # all or nothing, so the voice never cuts out halfway
+            # the voiceover is what makes the Reels work - never post one without it
+            raise RuntimeError("Voiceover failed after retries - not posting a silent video today")
         dur = _duration(ff, path)
         start = max(cues[key], prev_end + 0.15)
         nxt = cues[keys[i + 1]] if i + 1 < len(keys) else total - 0.2
