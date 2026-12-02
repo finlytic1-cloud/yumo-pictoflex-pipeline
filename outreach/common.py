@@ -32,7 +32,7 @@ def env(name: str, default: str | None = None, required: bool = False) -> str:
 
 # ---------------------------------------------------------------- settings
 DRY_RUN = env("OUTREACH_DRY_RUN", "false").lower() in ("1", "true", "yes")   # build everything, send nothing
-PUBLIC_URL = env("OUTREACH_PUBLIC_URL", "").rstrip("/")          # the tracker web service, e.g. https://pictoflex-go.onrender.com
+PUBLIC_URL = env("OUTREACH_PUBLIC_URL", "").rstrip("/")          # the tracker web service, e.g. https://go.pictoflexlabs.co.uk
 CALENDLY_URL = env("CALENDLY_URL", "https://calendly.com/pictoflexlabs")
 NOTIFY_EMAIL = env("NOTIFY_EMAIL", "pictoflex1@gmail.com")                            # where "interested" replies and reports go
 DASHBOARD_KEY = env("DASHBOARD_KEY", "")                          # secret in the dashboard / logging links
