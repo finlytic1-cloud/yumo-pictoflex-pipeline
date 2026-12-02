@@ -6,6 +6,7 @@ Small web service (Render free web service):
   /log/<token>/<outcome>?k=KEY   one-click logging for LinkedIn / calls / bookings / wins
   /dashboard?k=KEY               what's working, by tier and channel
 """
+import hmac
 import html
 import json
 import re
@@ -19,6 +20,19 @@ from common import (CALENDLY_URL, COMPANY_NAME, COMPANY_SITE, DASHBOARD_KEY, SEN
                     event, q, q1, x)
 
 app = Flask(__name__)
+
+
+@app.after_request
+def _security_headers(resp):
+    """Basic hardening. no-referrer stops private ?k= dashboard links leaking to other sites."""
+    resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    if request.args.get("k") or request.path.startswith(("/log/", "/dashboard", "/drafts")):
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
 e = html.escape
 
 STATUS_FOR = {"booked": "booked", "won": "won", "lost": "lost", "call_interested": "interested",
@@ -277,7 +291,7 @@ def unsubscribe(token):
 
 @app.get("/log/<token>/<outcome>")
 def log_outcome(token, outcome):
-    if not DASHBOARD_KEY or request.args.get("k") != DASHBOARD_KEY or outcome not in OUTCOMES:
+    if not DASHBOARD_KEY or not hmac.compare_digest(request.args.get("k", ""), DASHBOARD_KEY) or outcome not in OUTCOMES:
         abort(403)
     lead = lead_by_token(token)
     event(lead["id"], outcome)
@@ -289,7 +303,7 @@ def log_outcome(token, outcome):
 
 @app.get("/dashboard")
 def dashboard():
-    if not DASHBOARD_KEY or request.args.get("k") != DASHBOARD_KEY:
+    if not DASHBOARD_KEY or not hmac.compare_digest(request.args.get("k", ""), DASHBOARD_KEY):
         abort(403)
     funnel = q("""SELECT tier,
             COUNT(*) AS leads,
@@ -337,7 +351,7 @@ def dashboard():
 @app.get("/drafts")
 def drafts():
     """Every email the system has written (drafted in test mode, or sent), newest first."""
-    if not DASHBOARD_KEY or request.args.get("k") != DASHBOARD_KEY:
+    if not DASHBOARD_KEY or not hmac.compare_digest(request.args.get("k", ""), DASHBOARD_KEY):
         abort(403)
     rows = q("""SELECT m.subject, m.body, m.status, m.step, m.to_email, m.created_at, l.name, l.tier, l.category,
                        l.area, l.token, v.name AS variant
