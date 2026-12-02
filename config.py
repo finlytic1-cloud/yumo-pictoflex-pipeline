@@ -119,6 +119,12 @@ HIGH_END_INDUSTRIES = [
     "boutique hotel", "private school", "marketing agency", "aesthetics clinic", "letting agency with 500 units",
 ]
 
+# House style, set from videos Ronak liked. Empty theme/layout = pick a random look each day.
+HOUSE_THEME = env("VIDEO_THEME", "aqua")          # 2 Dec 2026 wealth-management Reel: aqua + stack
+HOUSE_LAYOUT = env("VIDEO_LAYOUT", "stack")
+LIKED_VIDEO_IDS = [int(i) for i in env_list("LIKED_VIDEO_IDS") or ["360"]]   # used as style examples
+HIGH_END_SHARE = float(env("VIDEO_HIGH_END_SHARE", "0.67"))                  # share of days aimed at high-end firms
+
 PICTOFLEX_FACTS = """
 BRAND: Pictoflex Labs (pictoflexlabs.co.uk), a lean UK studio that builds websites, custom software
 and AI automations for businesses. What makes it different: it builds the COMPLETE system, end to end,

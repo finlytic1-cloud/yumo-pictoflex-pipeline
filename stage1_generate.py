@@ -44,7 +44,7 @@ def recent_industries() -> set[str]:
 
 
 def pick_industry() -> tuple[str, str]:
-    high_end = dt.date.today().toordinal() % 2 == 0
+    high_end = random.random() < config.HIGH_END_SHARE
     pool = config.HIGH_END_INDUSTRIES if high_end else config.LOCAL_INDUSTRIES
     audience = "established, higher-revenue businesses" if high_end else "local small businesses in the UK"
     used = recent_industries()
@@ -60,8 +60,27 @@ def system_prompt() -> str:
     return f"You are the creative director for Pictoflex Labs' short-form video.\n\n{config.PICTOFLEX_FACTS}"
 
 
+def liked_examples() -> str:
+    """Videos Ronak said were really good - shown to Claude as the standard to match (not to copy)."""
+    if not config.LIKED_VIDEO_IDS:
+        return ""
+    rows = db.fetch_all("SELECT content_pillar, visual_spec FROM content_items WHERE id = ANY(%s);", (config.LIKED_VIDEO_IDS,))
+    keep = ("hook", "overview_line", "counter_label", "nodes", "edges", "results_title", "notifications", "cta",
+            "caption", "voiceover")
+    ex = []
+    for r in rows:
+        vs = r["visual_spec"] if isinstance(r["visual_spec"], dict) else json.loads(r["visual_spec"] or "{}")
+        ex.append({"industry": r["content_pillar"], **{k: vs[k] for k in keep if k in vs}})
+    if not ex:
+        return ""
+    return ("\n\nThe owner said this video was really good - match its standard: the late-night scene-setting hook, "
+            "a prospect or enquiry the business would otherwise lose, a clear qualify -> book -> prepare flow with a "
+            "branch, concrete outcomes and a calm, premium tone. Make it fit TODAY's business type; never reuse its "
+            "wording or industry.\n" + json.dumps(ex, ensure_ascii=False)[:5000])
+
+
 def write_spec(industry: str, audience: str, feedback: str | None = None) -> dict:
-    user = config.SPEC_INSTRUCTIONS.format(industry=industry, audience=audience)
+    user = config.SPEC_INSTRUCTIONS.format(industry=industry, audience=audience) + liked_examples()
     if feedback:
         user += f"\n\nA reviewer scored the previous version low. Fix this: {feedback}"
     raw = anthropic_call(system_prompt(), user, max_tokens=3000)
@@ -135,8 +154,8 @@ def validate_spec(spec: dict) -> dict:
     spec["voiceover"] = {k: _cut(vo.get(k), 120) for k in ("hook", "build", "reveal", "results", "cta") if vo.get(k)}
     # a different look each day: colour theme + layout
     import workflow_video
-    spec["theme"] = random.choice(list(workflow_video.THEMES))
-    spec["layout"] = random.choice(["stack", "zigzag"])
+    spec["theme"] = config.HOUSE_THEME if config.HOUSE_THEME in workflow_video.THEMES else random.choice(list(workflow_video.THEMES))
+    spec["layout"] = config.HOUSE_LAYOUT if config.HOUSE_LAYOUT in ("stack", "zigzag") else random.choice(["stack", "zigzag"])
     return spec
 
 
