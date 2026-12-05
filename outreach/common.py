@@ -61,7 +61,7 @@ WARMUP_START = int(env("OUTREACH_WARMUP_START", "5"))         # emails/day on da
 WARMUP_STEP = float(env("OUTREACH_WARMUP_STEP", "1"))         # extra emails/day added each day
 NEW_LEADS_PER_DAY = int(env("OUTREACH_NEW_LEADS_PER_DAY", "60"))
 # share of new leads and emails per tier, e.g. "high:50,mid:40,low:10"
-TIER_SPLIT = {k.strip(): float(v) for k, v in (p.split(":") for p in env("OUTREACH_TIER_SPLIT", "high:50,mid:40,low:10").split(","))}
+TIER_SPLIT = {k.strip(): float(v) for k, v in (p.split(":") for p in env("OUTREACH_TIER_SPLIT", "high:55,mid:40,low:5").split(","))}
 WHATSAPP_NUMBER = env("WHATSAPP_NUMBER", "447405644371")      # international format, no +
 
 # ---------------------------------------------------------------- tiers
@@ -77,8 +77,9 @@ TIERS = {
     },
     "mid": {
         "label": "Established multi-staff businesses",
-        "offer": "automations that answer enquiries instantly, book appointments, chase no-shows and collect reviews "
-                 "(setup from £500, plus a monthly retainer)",
+        "offer": "an AI agent connected to their existing tools that answers enquiries instantly, books appointments, "
+                 "chases no-shows and collects reviews - the first step towards their own AI platform "
+                 "(set-up from £500, plus a monthly plan)",
         "price_hint": "£500-£2,000 setup + retainer",
         "queries": ["dental practice", "physiotherapy clinic", "aesthetics clinic", "veterinary practice", "gym",
                     "estate agent", "letting agent", "car garage", "private tutoring centre", "opticians",
@@ -86,8 +87,9 @@ TIERS = {
     },
     "high": {
         "label": "Higher-revenue firms",
-        "offer": "a bespoke system built around their biggest bottleneck - client intake, follow-ups, reporting or "
-                 "operations - fixed price, they own the code (from £2,000, plus a monthly retainer)",
+        "offer": "a bespoke AI agent platform that brings their documents, tools and team together, with AI agents "
+                 "handling their biggest bottleneck first - client intake, follow-ups, reporting or operations - "
+                 "built on their own accounts, they own it (set-up from £2,000, plus a monthly plan)",
         "price_hint": "£2,000+ setup + retainer",
         "queries": ["law firm", "solicitors", "accountants", "financial advisers", "private medical clinic",
                     "property developer", "recruitment agency", "marketing agency", "logistics company",

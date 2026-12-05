@@ -8,6 +8,7 @@ every Pictoflex account. Instagram and Facebook get it as a Reel.
 """
 import json
 import os
+import re
 
 import requests
 
@@ -62,8 +63,13 @@ def main() -> None:
             db.execute("UPDATE content_items SET status='failed', error_message='no video url' WHERE id=%s;", (post["id"],))
             continue
         # every Reel points at one offer, so we can see whether Reels bring anyone in (src=reel on the audit form)
-        cta = os.environ.get("REEL_CTA", "Free audit of your business: link in bio.")
-        caption = f"{post.get('caption') or ''}\n\n{cta}\n\n{post.get('hashtags') or ''}".strip()
+        # the same caption goes to every platform, so point at the site rather than "link in bio"
+        # (LinkedIn has no bio link). pictoflexlabs.co.uk/audit redirects to the audit form with src=bio.
+        cta = os.environ.get("REEL_CTA", "Free audit of your business: pictoflexlabs.co.uk/audit")
+        if "link in bio" in cta.lower():
+            cta = "Free audit of your business: pictoflexlabs.co.uk/audit"
+        tags = re.sub(r"#Picta?flex\w*", "#PictoflexLabs", post.get("hashtags") or "", flags=re.I)
+        caption = f"{post.get('caption') or ''}\n\n{cta}\n\n{tags}".strip()
         try:
             result = publish(caption, urls[0])
         except Exception as exc:  # noqa: BLE001

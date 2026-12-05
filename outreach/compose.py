@@ -6,7 +6,8 @@ from common import (CALENDLY_URL, COMPANY_LOCATION, COMPANY_NAME, COMPANY_SITE, 
 
 RULES = f"""
 You write cold outreach for {COMPANY_NAME} ({COMPANY_SITE}), a small UK studio run by {SENDER_NAME} that builds
-websites, automations and custom software for businesses. Rules:
+bespoke AI agent platforms for businesses (bringing their knowledge, tools and team together), plus websites and
+automations. Rules:
 - Sound like one real person who looked at their business, not a marketing team. British English. No hype words
   ("revolutionise", "game-changer", "skyrocket"), no exclamation marks, no emojis, no fake familiarity.
 - Use ONLY the facts given about the business. Never invent numbers, clients, results or testimonials about
