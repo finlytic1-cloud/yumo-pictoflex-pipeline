@@ -145,9 +145,20 @@ def x(sql: str, params: tuple = (), returning: bool = False):
         return cur.fetchone() if returning else None
 
 
+SCANNABLE = ("audit_view", "booking_click", "whatsapp_click")
+
+
 def event(lead_id: int | None, kind: str, message_id: int | None = None, meta: dict | None = None) -> None:
+    meta = dict(meta or {})
+    # Corporate email security scanners open every link within seconds of delivery.
+    # Tag those so they never count as interest (and never steer variant learning).
+    if lead_id and kind in SCANNABLE and not any(k in (meta.get("ua") or "").lower() for k in ("iphone", "android")):
+        recent = q("SELECT 1 FROM out_messages WHERE lead_id=%s AND sent_at > now() - interval '5 minutes' LIMIT 1;",
+                   (lead_id,))
+        if recent:
+            meta.update(bot=True, why="security scanner: within 5 min of send")
     x("INSERT INTO out_events (lead_id, message_id, type, meta) VALUES (%s, %s, %s, %s);",
-      (lead_id, message_id, kind, json.dumps(meta or {})))
+      (lead_id, message_id, kind, json.dumps(meta)))
 
 
 # ---------------------------------------------------------------- Claude

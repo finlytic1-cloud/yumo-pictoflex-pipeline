@@ -73,11 +73,11 @@ def stats(tier: str | None = None, channel: str | None = None) -> list[dict]:
         SELECT v.id, v.tier, v.channel, v.name, v.spec, v.active,
                COUNT(DISTINCT m.lead_id) AS tried,
                COUNT(DISTINCT m.lead_id) FILTER (WHERE EXISTS (
-                   SELECT 1 FROM out_events e WHERE e.lead_id = m.lead_id AND e.type IN %s)) AS wins,
+                   SELECT 1 FROM out_events e WHERE e.lead_id = m.lead_id AND NOT COALESCE((e.meta->>'bot')::boolean, false) AND e.type IN %s)) AS wins,
                COUNT(DISTINCT m.lead_id) FILTER (WHERE EXISTS (
-                   SELECT 1 FROM out_events e WHERE e.lead_id = m.lead_id AND e.type LIKE 'reply_%%')) AS replies,
+                   SELECT 1 FROM out_events e WHERE e.lead_id = m.lead_id AND NOT COALESCE((e.meta->>'bot')::boolean, false) AND e.type LIKE 'reply_%%')) AS replies,
                COUNT(DISTINCT m.lead_id) FILTER (WHERE EXISTS (
-                   SELECT 1 FROM out_events e WHERE e.lead_id = m.lead_id AND e.type = 'audit_view')) AS views
+                   SELECT 1 FROM out_events e WHERE e.lead_id = m.lead_id AND NOT COALESCE((e.meta->>'bot')::boolean, false) AND e.type = 'audit_view')) AS views
         FROM out_variants v
         LEFT JOIN out_messages m ON m.variant_id = v.id AND m.step = 0 AND m.status IN ('sent', 'drafted')
         WHERE (%s IS NULL OR v.tier = %s) AND (%s IS NULL OR v.channel = %s)
