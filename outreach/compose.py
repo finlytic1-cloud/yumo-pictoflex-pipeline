@@ -19,9 +19,8 @@ follow-ups, updating records), with the owner approving what matters. Also websi
 - Avoid spam-filter words and habits: no "free", "guarantee", "100%", "act now", "limited time", "no obligation",
   "click here", "£££", no ALL CAPS, no exclamation marks, no emojis.
 - Subject: 2-6 words, lowercase except names, specific to them, no "re:" or "fwd:" tricks, no question-mark bait.
-- A short audit link is added as a P.S. automatically - you may mention "the quick audit below", but never ask
-  them to reply to receive it.
-- Don't include links, sign-off or unsubscribe line - they are added automatically.
+- No links, audits, demos or attachments: if they're interested they reply. Never mention an audit or a demo link.
+- Don't include a sign-off or unsubscribe line - they are added automatically.
 """.strip()
 
 
@@ -35,11 +34,21 @@ def _facts(lead: dict) -> str:
     ]))
 
 
+def _niche_line(lead: dict) -> str:
+    n = NICHES.get(niche_of(lead.get("category")) or "")
+    if n:
+        return (f"Their niche: {n['label']}. Discovery question to ask, word for word: \"{n['question']}\" "
+                f"Repetitive work we take off them: {n['work']}.")
+    return ("Discovery question to ask: \"How do you handle enquiries and admin at the moment: a system, "
+            "or more phone, WhatsApp and spreadsheets?\"")
+
+
 def email(lead: dict, variant: dict) -> dict:
     t = TIERS[lead["tier"]]
     spec = variant["spec"]
     out = claude_json(RULES, f"""
 {_facts(lead)}
+{_niche_line(lead)}
 
 Tier: {t['label']}. What we can offer them: {t['offer']}.
 Variant to use - angle: {spec['angle']} | tone: {spec['tone']} | call to action: {spec['cta']} |
@@ -83,14 +92,9 @@ Return ONLY JSON: {{"script": "..."}}""", max_tokens=600, fast=True)
 
 def whatsapp(lead: dict, variant: dict) -> str:
     spec = variant["spec"]
-    n = NICHES.get(niche_of(lead.get("category")) or "")
-    niche = (f"Their niche: {n['label']}. Discovery question to ask, word for word: \"{n['question']}\" "
-             f"Repetitive work we take off them: {n['work']}." if n else
-             "Discovery question to ask: \"How do you handle enquiries and admin at the moment: a system, "
-             "or more phone, WhatsApp and spreadsheets?\"")
     out = claude_json(RULES, f"""
 {_facts(lead)}
-{niche}
+{_niche_line(lead)}
 No prices. Don't promise a free audit or anything free.
 Write a first WhatsApp message to this business from {SENDER_NAME}. Angle: {spec['angle']}. Tone: {spec['tone']}.
 CTA: {spec['cta']}. 2-4 short sentences, under 500 characters, no links. Say who you are in the first line.
@@ -99,14 +103,8 @@ End with: "Reply STOP and I won't message again." Return ONLY JSON: {{"message":
 
 
 def footer(lead: dict, step: int = 0) -> str:
-    """Kept short and plain so it reads like a personal email, not a newsletter: at most one link,
-    on our own domain (shared hosting domains like onrender.com are a spam signal), and opt-out by reply."""
-    site = f"https://{COMPANY_SITE}"
-    lines = []
-    if step == 0 and PUBLIC_URL:
-        lines += ["", f"P.S. The short audit I put together for {lead['name']}: {site}/a/?t={lead['token']}"]
-    elif step == 1:
-        lines += ["", f"P.S. A couple of local businesses we've worked with: {site}/work"]
-    lines += ["", SENDER_NAME, f"{COMPANY_NAME} · {COMPANY_LOCATION}", COMPANY_SITE, "",
+    """Kept short and plain so it reads like a personal email, not a newsletter. No audit or demo links:
+    they were slow to open and could look like a scam. Interested people reply; opt-out is by reply too."""
+    lines = ["", SENDER_NAME, f"{COMPANY_NAME} · {COMPANY_LOCATION}", COMPANY_SITE, "",
               "Not relevant? Just reply \"no thanks\" and I won't email again."]
     return "\n".join(lines)

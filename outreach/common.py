@@ -77,9 +77,9 @@ TIERS = {
     },
     "mid": {
         "label": "Established multi-staff businesses",
-        "offer": "an AI agent connected to their existing tools that answers enquiries instantly, books appointments, "
-                 "chases no-shows and collects reviews - the first step towards their own AI platform "
-                 "(set-up from £500, plus a monthly plan)",
+        "offer": "we set up and connect the tools they already use, then add AI on top that answers enquiries, "
+                 "chases follow-ups and collects reviews, with the owner approving what matters "
+                 "(setup from £500, plus a monthly plan)",
         "price_hint": "£500-£2,000 setup + retainer",
         "queries": ["dental practice", "physiotherapy clinic", "aesthetics clinic", "veterinary practice", "gym",
                     "estate agent", "letting agent", "car garage", "private tutoring centre", "opticians",
@@ -87,9 +87,9 @@ TIERS = {
     },
     "high": {
         "label": "Higher-revenue firms",
-        "offer": "a bespoke AI agent platform that brings their documents, tools and team together, with AI agents "
-                 "handling their biggest bottleneck first - client intake, follow-ups, reporting or operations - "
-                 "built on their own accounts, they own it (set-up from £2,000, plus a monthly plan)",
+        "offer": "we set up and connect the tools they already use, then add AI on top that handles their biggest "
+                 "repetitive job first - chasing clients, follow-ups, reminders or reporting - built on their own "
+                 "accounts, they own it (setup from £750, plus a monthly plan)",
         "price_hint": "£2,000+ setup + retainer",
         "queries": ["law firm", "solicitors", "accountants", "financial advisers", "private medical clinic",
                     "property developer", "recruitment agency", "marketing agency", "logistics company",

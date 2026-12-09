@@ -15,18 +15,17 @@ from common import q, x
 
 SEED = {
     "email": [
-        {"name": "audit-findings", "angle": "Lead with the 1-2 most striking findings from their audit, then offer to fix them.",
-         "tone": "friendly, direct, plain English", "cta": "Reply 'yes' and I'll send the full audit / book a 15-min call",
-         "length": "70-100 words", "subject_style": "lowercase, specific to their business, e.g. 'quick thing on {name}'s site'"},
-        {"name": "lost-revenue", "angle": "Estimate the enquiries/bookings they likely lose after hours or from slow replies, in £, conservatively.",
-         "tone": "calm, numbers-first", "cta": "Worth a 15-minute call to see if it applies to you?",
-         "length": "80-110 words", "subject_style": "question about missed enquiries"},
-        {"name": "competitor-gap", "angle": "Point out what better-ranked local competitors do that they don't (reviews, booking, speed) - no names.",
-         "tone": "helpful, slightly provocative", "cta": "Want me to show you what they're doing differently?",
-         "length": "70-100 words", "subject_style": "'{area} {category}s' + curiosity"},
-        {"name": "done-for-you-offer", "angle": "Lead with the concrete offer for their tier and a no-risk element (fixed price, they own it).",
-         "tone": "confident, concise", "cta": "Shall I send over what it would look like for you?",
-         "length": "60-90 words", "subject_style": "the offer in 4-6 words"},
+        {"name": "em-discovery", "angle": "Introduce yourself as local in one line. Ask their niche's discovery question "
+         "word for word. One line on what you do: set up and connect the tools they already use, then add AI on top that "
+         "does the repetitive work.", "tone": "friendly, direct, plain English", "cta": "Ask them to reply with how they do it now",
+         "length": "60-90 words", "subject_style": "lowercase, about their day-to-day work, e.g. 'chasing client records'"},
+        {"name": "em-finding-question", "angle": "One specific finding about their business from the facts (skip if none), "
+         "then their niche's discovery question.", "tone": "helpful, calm",
+         "cta": "Worth a quick 10-minute call?", "length": "70-100 words", "subject_style": "lowercase, specific to their business"},
+        {"name": "em-offer", "angle": "Name the repetitive work in their niche, then the concrete offer: we set up the tools "
+         "they already use and add AI that handles it, they approve what matters, fixed setup price, they own it.",
+         "tone": "confident, concise", "cta": "Shall I explain how it would work for you?",
+         "length": "60-90 words", "subject_style": "the outcome in 3-5 words"},
     ],
     "linkedin": [
         {"name": "peer-observation", "angle": "Short connection note: one genuine observation about their business, no pitch.",
@@ -57,7 +56,8 @@ SEED = {
 }
 
 
-RETIRED = {"whatsapp": ["wa-audit-finding", "wa-free-website"]}   # replaced by the Road to £10k openers
+RETIRED = {"whatsapp": ["wa-audit-finding", "wa-free-website"],
+           "email": ["audit-findings", "lost-revenue", "competitor-gap", "done-for-you-offer"]}   # replaced by the Road to £10k openers
 
 
 def ensure_seeded() -> None:
