@@ -19,7 +19,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
-from common import (AREAS, COMPANIES_HOUSE_KEY, GOOGLE_API_KEY, TIER_SPLIT, TIERS, log, q, q1, x)
+from common import (AREAS, COMPANIES_HOUSE_KEY, GOOGLE_API_KEY, NICHE_SHARE, NICHES, TIER_SPLIT, TIERS, log, q, q1, x)
 
 UA = {"User-Agent": "Mozilla/5.0 (compatible; PictoflexAuditBot/1.0; +https://pictoflexlabs.co.uk)"}
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -33,7 +33,10 @@ BOOKING_WORDS = ("book now", "book online", "book an appointment", "booking", "s
 
 # ---------------------------------------------------------------- search
 def _next_search() -> tuple[str, str, str]:
-    """Rotate (tier, query, area). Tiers alternate so all three keep getting fresh leads."""
+    """Rotate (tier, query, area). Most searches go to the three test niches (Road to £10k);
+    the rest keep the old tier rotation so other leads still come in."""
+    if NICHES and random.random() < NICHE_SHARE:
+        return _next_niche_search()
     state = q1("SELECT value FROM out_state WHERE key = 'search_cursor';")
     st = dict(state["value"]) if state else {}
     # tier by the split (OUTREACH_TIER_SPLIT), then that tier's own counter walks its queries and areas
@@ -47,6 +50,17 @@ def _next_search() -> tuple[str, str, str]:
     queries = TIERS[tier]["queries"]
     query = queries[k % len(queries)]
     area = AREAS[(k // len(queries)) % len(AREAS)]
+    return tier, query, area
+
+
+def _next_niche_search() -> tuple[str, str, str]:
+    combos = [(n["tier"], qy) for n in NICHES.values() for qy in n["queries"]]
+    state = q1("SELECT value FROM out_state WHERE key = 'niche_cursor';")
+    k = int((state or {}).get("value", {}).get("n", 0)) if state else 0
+    x("INSERT INTO out_state (key, value) VALUES ('niche_cursor', %s) "
+      "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;", (json.dumps({"n": k + 1}),))
+    tier, query = combos[k % len(combos)]
+    area = AREAS[(k // len(combos)) % len(AREAS)]
     return tier, query, area
 
 

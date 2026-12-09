@@ -1,13 +1,13 @@
 """
 Claude writes each message from the lead's research + the chosen variant.
 """
-from common import (CALENDLY_URL, COMPANY_LOCATION, COMPANY_NAME, COMPANY_SITE, PUBLIC_URL, SENDER_NAME, TIERS,
-                    claude_json)
+from common import (CALENDLY_URL, COMPANY_LOCATION, COMPANY_NAME, COMPANY_SITE, NICHES, PUBLIC_URL, SENDER_NAME, TIERS,
+                    claude_json, niche_of)
 
 RULES = f"""
-You write cold outreach for {COMPANY_NAME} ({COMPANY_SITE}), a small UK studio run by {SENDER_NAME} that builds
-bespoke AI agent platforms for businesses (bringing their knowledge, tools and team together), plus websites and
-automations. Rules:
+You write cold outreach for {COMPANY_NAME} ({COMPANY_SITE}), a small UK studio run by {SENDER_NAME} that sets up
+and connects the tools a business already uses, then adds AI on top that does the repetitive work (chasing, reminders,
+follow-ups, updating records), with the owner approving what matters. Also websites and automations. Rules:
 - Sound like one real person who looked at their business, not a marketing team. British English. No hype words
   ("revolutionise", "game-changer", "skyrocket"), no exclamation marks, no emojis, no fake familiarity.
 - Use ONLY the facts given about the business. Never invent numbers, clients, results or testimonials about
@@ -83,12 +83,19 @@ Return ONLY JSON: {{"script": "..."}}""", max_tokens=600, fast=True)
 
 def whatsapp(lead: dict, variant: dict) -> str:
     spec = variant["spec"]
+    n = NICHES.get(niche_of(lead.get("category")) or "")
+    niche = (f"Their niche: {n['label']}. Discovery question to ask, word for word: \"{n['question']}\" "
+             f"Repetitive work we take off them: {n['work']}." if n else
+             "Discovery question to ask: \"How do you handle enquiries and admin at the moment: a system, "
+             "or more phone, WhatsApp and spreadsheets?\"")
     out = claude_json(RULES, f"""
 {_facts(lead)}
+{niche}
+No prices. Don't promise a free audit or anything free.
 Write a first WhatsApp message to this business from {SENDER_NAME}. Angle: {spec['angle']}. Tone: {spec['tone']}.
-CTA: {spec['cta']}. 2-4 short sentences, under 400 characters, no links. Say who you are in the first line.
+CTA: {spec['cta']}. 2-4 short sentences, under 500 characters, no links. Say who you are in the first line.
 End with: "Reply STOP and I won't message again." Return ONLY JSON: {{"message": "..."}}""", max_tokens=300, fast=True)
-    return out["message"].strip()[:600]
+    return out["message"].strip()[:700]
 
 
 def footer(lead: dict, step: int = 0) -> str:

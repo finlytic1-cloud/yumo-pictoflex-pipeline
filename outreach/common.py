@@ -96,6 +96,46 @@ TIERS = {
                     "commercial cleaning company", "manufacturer", "e-commerce brand"],
     },
 }
+# ---------------------------------------------------------------- Road to £10k: the 3-niche test
+# Most new leads come from these three niches, and each WhatsApp opens with that niche's discovery question.
+NICHE_SHARE = float(env("OUTREACH_NICHE_SHARE", "0.8"))     # share of lead searches spent on the test niches
+NICHES = {
+    "accountants": {
+        "label": "Accountants", "tier": "high",
+        "queries": ["accountants", "bookkeeping services", "tax advisers"],
+        "match": ["accountan", "bookkeep", "tax adviser", "tax advisor"],
+        "question": "How do you chase clients for their records and paperwork at the moment: practice software, "
+                    "or more email, WhatsApp and spreadsheets?",
+        "work": "chasing clients for records, deadline reminders and onboarding new clients",
+    },
+    "letting": {
+        "label": "Letting & property agents", "tier": "mid",
+        "queries": ["letting agent", "property management company", "estate agent"],
+        "match": ["letting", "lettings", "estate agent", "property management", "property manager"],
+        "question": "How do you keep track of repairs and certificate dates: letting software like Reapit or Alto, "
+                    "or more spreadsheets, email and WhatsApp?",
+        "work": "repairs, certificate renewals and tenant and landlord messages",
+    },
+    "trades": {
+        "label": "Trade firms", "tier": "mid",
+        "queries": ["plumber", "electrician", "builder", "roofer", "kitchen fitter", "bathroom fitter", "heating engineer"],
+        "match": ["plumb", "electric", "builder", "building contractor", "roof", "kitchen", "bathroom", "heating",
+                  "gas engineer", "boiler"],
+        "question": "How do you handle enquiries, quotes and booking jobs: a system like Commusoft or Tradify, "
+                    "or more phone, WhatsApp and spreadsheets?",
+        "work": "enquiries, following up quotes, booking jobs and asking for reviews",
+    },
+}
+
+
+def niche_of(category: str | None) -> str | None:
+    c = (category or "").lower()
+    for key, n in NICHES.items():
+        if any(m in c for m in n["match"]):
+            return key
+    return None
+
+
 # London boroughs first, then other big UK cities. The lead finder walks through these over time.
 AREAS = [a.strip() for a in env("OUTREACH_AREAS", (
     "Croydon,Sutton,Bromley,Merton,Kingston upon Thames,Wandsworth,Lambeth,Southwark,Westminster,Camden,"

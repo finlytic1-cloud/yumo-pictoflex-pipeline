@@ -35,12 +35,16 @@ SEED = {
          "tone": "generous", "cta": "Happy to send it over?", "length": "under 280 characters", "subject_style": ""},
     ],
     "whatsapp": [
-        {"name": "wa-audit-finding", "angle": "One specific finding from their audit and an offer to fix it.",
-         "tone": "local, friendly, brief", "cta": "Want me to send you the free audit?", "length": "2-4 sentences",
-         "subject_style": ""},
-        {"name": "wa-free-website", "angle": "Free website, they only pay a small monthly care fee.",
-         "tone": "straightforward", "cta": "Shall I send a quick mock-up?", "length": "2-4 sentences",
-         "subject_style": ""},
+        {"name": "wa-discovery", "angle": "Say who you are and that you're local. Ask their niche's discovery question "
+         "word for word. One short line on what you do: set up and connect the tools they already use, then add AI on top "
+         "that does the repetitive work.", "tone": "local, friendly, brief, curious - not salesy",
+         "cta": "Ask them to reply with how they do it now", "length": "2-4 sentences", "subject_style": ""},
+        {"name": "wa-finding-question", "angle": "Mention ONE specific finding from their audit (skip it if there are none), "
+         "then ask their niche's discovery question.", "tone": "helpful, plain English",
+         "cta": "Worth a quick 10-minute call?", "length": "2-4 sentences", "subject_style": ""},
+        {"name": "wa-demo-offer", "angle": "Offer to show a 2-minute demo of how the repetitive work in their niche could run "
+         "itself, using their existing tools.", "tone": "confident, concise",
+         "cta": "Shall I send you a quick demo?", "length": "2-3 sentences", "subject_style": ""},
     ],
     "phone": [
         {"name": "audit-call", "angle": "Call about one specific finding, offer to fix it this week.",
@@ -53,6 +57,9 @@ SEED = {
 }
 
 
+RETIRED = {"whatsapp": ["wa-audit-finding", "wa-free-website"]}   # replaced by the Road to £10k openers
+
+
 def ensure_seeded() -> None:
     for tier in ("low", "mid", "high"):
         for channel, items in SEED.items():
@@ -61,6 +68,8 @@ def ensure_seeded() -> None:
                 if not exists:
                     x("INSERT INTO out_variants (tier, channel, name, spec) VALUES (%s,%s,%s,%s);",
                       (tier, channel, v["name"], json.dumps(v)))
+    for channel, names in RETIRED.items():
+        x("UPDATE out_variants SET active = FALSE WHERE channel = %s AND name = ANY(%s) AND active;", (channel, names))
 
 
 WIN_TYPES = ("reply_positive", "booking_click", "booked", "won", "linkedin_reply", "call_interested",
