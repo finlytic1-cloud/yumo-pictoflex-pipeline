@@ -97,7 +97,7 @@ TIERS = {
     },
 }
 # ---------------------------------------------------------------- Road to £10k: the 3-niche test
-# Most new leads come from these three niches, and each WhatsApp opens with that niche's discovery question.
+# Most new leads come from these seven niches, and each WhatsApp opens with that niche's discovery question.
 NICHE_SHARE = float(env("OUTREACH_NICHE_SHARE", "0.8"))     # share of lead searches spent on the test niches
 NICHES = {
     "accountants": {
@@ -107,6 +107,15 @@ NICHES = {
         "question": "How do you chase clients for their records and paperwork at the moment: practice software, "
                     "or more email, WhatsApp and spreadsheets?",
         "work": "chasing clients for records, deadline reminders and onboarding new clients",
+    },
+    "commercial": {
+        "label": "Commercial property", "tier": "high",
+        "queries": ["commercial property agent", "block management company", "commercial property management"],
+        "match": ["commercial property", "commercial real estate", "block management", "commercial estate",
+                  "chartered surveyor", "facilities management"],
+        "question": "How do you track maintenance jobs and compliance dates at the moment: software like Qube or Fixflo, "
+                    "or more spreadsheets, email and WhatsApp?",
+        "work": "maintenance requests, compliance dates, service charge chasing and tenant queries",
     },
     "letting": {
         "label": "Letting & property agents", "tier": "mid",
@@ -124,6 +133,30 @@ NICHES = {
         "question": "How do you handle enquiries, quotes and booking jobs: a system like Commusoft or Tradify, "
                     "or more phone, WhatsApp and spreadsheets?",
         "work": "enquiries, following up quotes, booking jobs and asking for reviews",
+    },
+    "waste": {
+        "label": "Waste management", "tier": "mid",
+        "queries": ["waste management company", "skip hire", "commercial waste collection"],
+        "match": ["waste", "skip hire", "rubbish removal", "recycling"],
+        "question": "How do you take bookings and keep track of skips, permits and paperwork: dedicated waste software, "
+                    "or more phone, WhatsApp and spreadsheets?",
+        "work": "bookings, permits, waste transfer notes and chasing invoices",
+    },
+    "brokers": {
+        "label": "Mortgage & insurance brokers", "tier": "high",
+        "queries": ["mortgage broker", "insurance broker"],
+        "match": ["mortgage", "insurance broker", "insurance agency", "insurance agent"],
+        "question": "How do you chase clients for documents and keep track of renewals: a system like Acre or Acturis, "
+                    "or more spreadsheets and Outlook?",
+        "work": "chasing documents, renewal reminders and keeping cases moving (advisers stay in charge of advice)",
+    },
+    "fmcg": {
+        "label": "FMCG distributors", "tier": "mid",
+        "queries": ["wholesaler", "food distributor", "drinks distributor", "cash and carry"],
+        "match": ["wholesale", "distribut", "cash and carry", "cash & carry", "food supplier"],
+        "question": "How do your trade customers place orders at the moment: an ordering app or website, "
+                    "or more phone, WhatsApp and paper?",
+        "work": "orders by phone and WhatsApp, stock questions, delivery runs and chasing invoices",
     },
 }
 

@@ -13,7 +13,7 @@ import variants
 from common import DASHBOARD_KEY, NICHES, PUBLIC_URL, log, niche_of, q, x
 from inbox import notify
 
-WHATSAPP_PER_DAY = int(os.environ.get("OUTREACH_WHATSAPP_PER_DAY", "10"))
+WHATSAPP_PER_DAY = int(os.environ.get("OUTREACH_WHATSAPP_PER_DAY", "20"))
 WHATSAPP_SOLE_TRADERS_PER_DAY = 3     # Ronak's choice: allowed, but kept low (needs consent under PECR; risk accepted)
 
 
