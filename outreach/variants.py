@@ -15,17 +15,10 @@ from common import q, x
 
 SEED = {
     "email": [
-        {"name": "em-discovery", "angle": "Introduce yourself as local in one line. Ask their niche's discovery question "
-         "word for word. One line on what you do: set up and connect the tools they already use, then add AI on top that "
-         "does the repetitive work.", "tone": "friendly, direct, plain English", "cta": "Ask them to reply with how they do it now",
-         "length": "60-90 words", "subject_style": "lowercase, about their day-to-day work, e.g. 'chasing client records'"},
-        {"name": "em-finding-question", "angle": "One specific finding about their business from the facts (skip if none), "
-         "then their niche's discovery question.", "tone": "helpful, calm",
-         "cta": "Worth a quick 10-minute call?", "length": "70-100 words", "subject_style": "lowercase, specific to their business"},
-        {"name": "em-offer", "angle": "Name the repetitive work in their niche, then the concrete offer: we set up the tools "
-         "they already use and add AI that handles it, they approve what matters, fixed setup price, they own it.",
-         "tone": "confident, concise", "cta": "Shall I explain how it would work for you?",
-         "length": "60-90 words", "subject_style": "the outcome in 3-5 words"},
+        {"name": "em-pain-question", "template": 0, "angle": "hand-written: their niche headache, what we set up, why us, one-word question",
+         "tone": "plain", "cta": "Is it a headache or sorted?", "length": "under 100 words", "subject_style": "2 words"},
+        {"name": "em-yes-no", "template": 1, "angle": "hand-written: local, what we'd start with, yes or no",
+         "tone": "plain", "cta": "Worth explaining? yes or no", "length": "under 60 words", "subject_style": "2 words"},
     ],
     "linkedin": [
         {"name": "peer-observation", "angle": "Short connection note: one genuine observation about their business, no pitch.",
@@ -57,7 +50,7 @@ SEED = {
 
 
 RETIRED = {"whatsapp": ["wa-audit-finding", "wa-free-website"],
-           "email": ["audit-findings", "lost-revenue", "competitor-gap", "done-for-you-offer"]}   # replaced by the Road to £10k openers
+           "email": ["audit-findings", "lost-revenue", "competitor-gap", "done-for-you-offer", "em-discovery", "em-finding-question", "em-offer"]}   # replaced by the Road to £10k openers
 
 
 def ensure_seeded() -> None:

@@ -3,6 +3,7 @@ Claude writes each message from the lead's research + the chosen variant.
 """
 from common import (CALENDLY_URL, COMPANY_LOCATION, COMPANY_NAME, COMPANY_SITE, NICHES, PUBLIC_URL, SENDER_NAME, TIERS,
                     claude_json, niche_of)
+import templates
 
 RULES = f"""
 You write cold outreach for {COMPANY_NAME} ({COMPANY_SITE}), a small UK studio run by {SENDER_NAME} that sets up
@@ -44,8 +45,10 @@ def _niche_line(lead: dict) -> str:
 
 
 def email(lead: dict, variant: dict) -> dict:
-    t = TIERS[lead["tier"]]
     spec = variant["spec"]
+    if spec.get("template") is not None:          # hand-written niche emails (see templates.py)
+        return templates.first(lead, niche_of(lead.get("category")), int(spec["template"]))
+    t = TIERS[lead["tier"]]
     out = claude_json(RULES, f"""
 {_facts(lead)}
 {_niche_line(lead)}
@@ -59,6 +62,10 @@ Write the first cold email. Return ONLY JSON: {{"subject": "...", "body": "..."}
 
 
 def follow_up(lead: dict, first_subject: str, first_body: str, step: int) -> str:
+    return templates.follow_up(lead, niche_of(lead.get("category")), step)
+
+
+def _ai_follow_up(lead: dict, first_subject: str, first_body: str, step: int) -> str:
     kind = ("a short, friendly bump (2-3 sentences) adding ONE new useful point from the findings"
             if step == 1 else "a polite final note (2 sentences) that you won't chase again, leaving the door open")
     out = claude_json(RULES, f"""
@@ -103,8 +110,5 @@ End with: "Reply STOP and I won't message again." Return ONLY JSON: {{"message":
 
 
 def footer(lead: dict, step: int = 0) -> str:
-    """Kept short and plain so it reads like a personal email, not a newsletter. No audit or demo links:
-    they were slow to open and could look like a scam. Interested people reply; opt-out is by reply too."""
-    lines = ["", SENDER_NAME, f"{COMPANY_NAME} · {COMPANY_LOCATION}", COMPANY_SITE, "",
-              "Not relevant? Just reply \"no thanks\" and I won't email again."]
-    return "\n".join(lines)
+    """The signature is part of each template, so the footer is only the reply-to-opt-out line."""
+    return templates.OPT_OUT.lstrip("\n")

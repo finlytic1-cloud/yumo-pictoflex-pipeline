@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import compose
 import variants
-from common import (TIER_SPLIT, COMPANY_NAME, DRY_RUN, INBOXES, MAX_PER_INBOX, SENDER_NAME, START_DATE, WARMUP_START,
+from common import (niche_of, TIER_SPLIT, COMPANY_NAME, DRY_RUN, INBOXES, MAX_PER_INBOX, SENDER_NAME, START_DATE, WARMUP_START,
                     WARMUP_STEP, event, log, q, q1, x)
 
 UK = ZoneInfo("Europe/London")
@@ -85,7 +85,8 @@ def _new_email_leads(limit: int) -> list[dict]:
                     WHERE status = 'ready' AND email_ok AND email IS NOT NULL
                       AND NOT EXISTS (SELECT 1 FROM out_suppression s WHERE s.email = l.email)
                     ORDER BY created_at LIMIT 300;"""):
-        pool.setdefault(row["tier"], []).append(row)
+        if niche_of(row.get("category")):      # emails only go to the niches we are testing
+            pool.setdefault(row["tier"], []).append(row)
     picked = []
     while len(picked) < limit:
         tiers = [t for t in pool if pool[t]]
