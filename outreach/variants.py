@@ -16,9 +16,9 @@ from common import q, x
 SEED = {
     "email": [
         {"name": "em-pain-question", "template": 0, "angle": "hand-written: their niche headache, what we set up, why us, one-word question",
-         "tone": "plain", "cta": "Is it a headache or sorted?", "length": "under 100 words", "subject_style": "2 words"},
+         "tone": "plain", "cta": "Book the free 20-minute audit: two named days", "length": "under 100 words", "subject_style": "2 words"},
         {"name": "em-yes-no", "template": 1, "angle": "hand-written: local, what we'd start with, yes or no",
-         "tone": "plain", "cta": "Worth explaining? yes or no", "length": "under 60 words", "subject_style": "2 words"},
+         "tone": "plain", "cta": "Free audit, two named days", "length": "under 60 words", "subject_style": "2 words"},
     ],
     "linkedin": [
         {"name": "peer-observation", "angle": "Short connection note: one genuine observation about their business, no pitch.",
