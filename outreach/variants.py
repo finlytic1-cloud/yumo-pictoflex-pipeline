@@ -15,6 +15,10 @@ from common import q, x
 
 SEED = {
     "email": [
+        {"name": "em-compliment-30day", "template": 2, "angle": "personalised compliment, who I am, outcome in 30 days or I keep working at no cost",
+         "tone": "plain", "cta": "15-minute call, two named days", "length": "under 100 words", "subject_style": "2 words"},
+        {"name": "em-compliment-30day-short", "template": 3, "angle": "personalised compliment, outcome in 30 days or no cost, quick call",
+         "tone": "plain", "cta": "Quick call, two named days", "length": "under 70 words", "subject_style": "2 words"},
         {"name": "em-pain-question", "template": 0, "angle": "hand-written: their niche headache, what we set up, why us, one-word question",
          "tone": "plain", "cta": "Book the free 20-minute audit: two named days", "length": "under 100 words", "subject_style": "2 words"},
         {"name": "em-yes-no", "template": 1, "angle": "hand-written: local, what we'd start with, yes or no",
@@ -50,7 +54,7 @@ SEED = {
 
 
 RETIRED = {"whatsapp": ["wa-audit-finding", "wa-free-website"],
-           "email": ["audit-findings", "lost-revenue", "competitor-gap", "done-for-you-offer", "em-discovery", "em-finding-question", "em-offer"]}   # replaced by the Road to £10k openers
+           "email": ["audit-findings", "lost-revenue", "competitor-gap", "done-for-you-offer", "em-discovery", "em-finding-question", "em-offer", "em-pain-question", "em-yes-no"]}   # replaced by the Road to £10k openers
 
 
 def ensure_seeded() -> None:
