@@ -40,7 +40,7 @@ FREEMAIL = {"gmail.com", "googlemail.com", "hotmail.com", "hotmail.co.uk", "outl
 EMAIL_RE = re.compile(r"[a-z0-9][a-z0-9._%+-]{0,63}@(?:[a-z0-9-]+\.)+[a-z]{2,15}", re.I)
 BAD_EMAIL = re.compile(r"\.(png|jpe?g|gif|svg|webp|css|js)$|example\.|sentry|wixpress|yourname|yourdomain|domain\.com$|@email\.|@2x|no-?reply|privacy@|gdpr@|careers@|jobs@|dpo@", re.I)
 ROLES = ("info", "hello", "contact", "enquir", "office", "admin", "sales", "mail", "team", "studio", "design")
-POSTCODE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?) ?(\d[A-Z]{2})\b", re.I)
+POSTCODE = re.compile(r"\b([A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]?) ?(\d[ABD-HJLNP-UW-Z]{2})\b")
 CORPORATE = {"ltd", "plc", "llp", "private-limited-guarant-nsc", "private-limited-guarant-nsc-limited-exemption", "private-unlimited",
              "private-limited-shares-section-30-exemption", "community-interest-company", "scottish-partnership", "royal-charter"}
 TECH = {
@@ -218,6 +218,12 @@ def pick_email(pages: list[dict]) -> dict | None:
     return {"v": e, "src": found[e][1], "ok": mx is True, "note": {True: "On their website and the domain accepts email. The mailbox itself isn't proven", False: "The domain doesn't accept email", None: "Couldn't check the domain"}[mx]}
 
 
+def uk_phone(d: str) -> str:
+    a = 3 if d.startswith("02") else 4 if re.match(r"01\d1|011\d|0[38]", d) else 5
+    rest = d[a:]
+    return d[:a] + " " + (rest if a == 5 else rest[:-4] + " " + rest[-4:])
+
+
 def pick_phone(pages: list[dict]) -> dict | None:
     n: dict[str, list] = {}
     for p in pages:
@@ -229,7 +235,7 @@ def pick_phone(pages: list[dict]) -> dict | None:
     if not n:
         return None
     best = max(n, key=lambda k: n[k][0])
-    return {"v": best[:5] + " " + best[5:], "src": n[best][1]}
+    return {"v": uk_phone(best), "src": n[best][1]}
 
 
 def tech(pages: list[dict]) -> dict:
@@ -548,6 +554,8 @@ def qualify() -> dict:
         if c["verified"]:
             c.update(directors(c["number"], f.get("owner")))
             out["companies_confirmed"] += 1
+        if not c.get("decision_maker") and f.get("owner"):      # named on their own website, with the quote kept
+            c["decision_maker"] = {"name": f["owner"]["v"], "role": (f["owner"].get("role") or "Owner") + " (their website)"}
         call("company_save", p["lead_id"], json.dumps(c))
         out["updated"] += 1
     for p in q("SELECT p.lead_id FROM hq.prospects p JOIN hq.research r ON r.lead_id=p.lead_id WHERE p.stage NOT IN ('Suppressed','Lost','Won') AND (r.status='unreadable' OR p.company_checked_at IS NOT NULL) AND (p.priority IS NULL OR p.updated_at>now()-interval '4 hours' OR r.checked_at>now()-interval '4 hours');"):

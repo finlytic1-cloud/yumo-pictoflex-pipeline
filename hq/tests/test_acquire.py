@@ -51,6 +51,7 @@ ROB["norobots.co.uk"] = "User-agent: *\nDisallow: /"; site("norobots.co.uk", "he
 WEB["https://fbonly.co.uk/"] = Res(302, loc="https://www.facebook.com/x"); WEB["https://www.facebook.com/x"] = Res(body=pad); ok("redirect to Facebook isn't their site", "own" in err(lambda: a.research("https://fbonly.co.uk/")))
 site("deadmail.co.uk", "We fit kitchens. mail@deadmail.co.uk"); ok("domain without email fails the check", a.pick_email(a.read_site("https://deadmail.co.uk/"))["ok"] is False)
 
+ok("phone numbers spaced properly", [a.uk_phone(n) for n in ('02083940521', '01737123456', '01612345678', '07752250829', '08001078763')] == ['020 8394 0521', '01737 123456', '0161 234 5678', '07752 250829', '0800 107 8763'])
 # company rules
 base = {"company_number": "01111111", "company_name": "ACE HOMES LIMITED", "type": "ltd", "company_status": "active"}
 CHS["/search/companies?Ace Homes"] = {"items": [{"title": "ACE HOMES LIMITED", "company_number": "01111111", "company_status": "active", "address": {"postal_code": "CR0 1AA"}}]}; CHS["/company/01111111"] = base
