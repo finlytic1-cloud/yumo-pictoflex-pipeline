@@ -18,7 +18,7 @@ x("CREATE OR REPLACE FUNCTION hq.working_time(t timestamptz) RETURNS timestamptz
 
 n0 = q1("SELECT count(*) n FROM hq.prospects;")["n"]; ok("imported 74 core firms", n0 == 74, n0)
 ok("nobody is emailable until checked", q1("SELECT count(*) n FROM hq.prospects p WHERE hq.block_reason(lead_id) IS NULL;")["n"] == 0)
-s = api("snapshot"); ok("snapshot loads", len(s["prospects"]) == 74 and len(s["stages"]) == 15 and len(s["jobs"]) == 11)
+s = api("snapshot"); ok("snapshot loads", len(s["prospects"]) == 74 and len(s["stages"]) == 15 and len(s["jobs"]) == 13)
 ok("all jobs start switched off", not any(j["enabled"] for j in s["jobs"])); ok("sending starts off", s["settings"]["sending_enabled"] is False)
 
 # duplicates

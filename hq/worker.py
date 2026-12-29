@@ -10,9 +10,9 @@ import imaplib
 import json
 import os
 import re
+
 import sys
 import traceback
-from difflib import SequenceMatcher
 from email.header import decode_header, make_header
 from email.utils import make_msgid, parseaddr
 
@@ -20,8 +20,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import common  # noqa: E402
 from common import log, q, q1, x  # noqa: E402
 
-CORPORATE = {"ltd", "plc", "llp", "private-limited-guarant-nsc", "private-limited-guarant-nsc-limited-exemption", "private-unlimited",
-             "private-limited-shares-section-30-exemption", "community-interest-company", "scottish-partnership", "royal-charter"}
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from hq import acquire  # noqa: E402
+from hq.acquire import classify_company, daily, discover, enrich, qualify  # noqa: E402,F401
+
 OPT_OUT = re.compile(r"\b(unsubscribe|opt[ -]?out|no thanks|no thank you|remove (me|us)|take (me|us) off|stop (emailing|contacting|sending)|do not (contact|email)|don'?t (contact|email))\b|^\s*stop\W*$", re.I | re.M)
 AUTO = re.compile(r"out of (the )?office|automatic reply|auto[- ]?reply|annual leave|autoresponder", re.I)
 
@@ -31,70 +33,6 @@ def call(fn: str, *args):
 
 
 # ---------------------------------------------------------------- jobs
-def enrich() -> dict:
-    """Check that the stored email is really published on the business's own website."""
-    import leads
-    ok = seen = 0
-    for p in q("""SELECT p.lead_id,l.website,l.email_source,coalesce(p.contact_email,l.email) AS email FROM hq.prospects p JOIN public.out_leads l ON l.id=p.lead_id
-                  WHERE p.contact_verified_at IS NULL AND p.stage IN ('Researching','Qualified','Ready for outreach') AND l.website IS NOT NULL
-                  AND NOT EXISTS (SELECT 1 FROM hq.events e WHERE e.lead_id=p.lead_id AND e.type='enrich_checked' AND e.at>now()-interval '30 days') ORDER BY p.score DESC NULLS LAST LIMIT 25;"""):
-        seen += 1
-        addr, src = p["email"], p["email_source"] or p["website"]
-        if not addr:
-            addr, src, _ = leads.find_email(p["website"])
-        if addr and addr.lower() in leads.html.unescape(leads._get(src)).lower():
-            x("UPDATE hq.prospects SET contact_email=%s,contact_verified_at=now() WHERE lead_id=%s;", (addr.lower(), p["lead_id"]))
-            call("rescore", p["lead_id"])
-            ok += 1
-        call("log", "enrich_checked", p["lead_id"], "worker", json.dumps({"page": src, "found": bool(addr)}))
-    return {"checked": seen, "verified": ok}
-
-
-def company_profile(number: str) -> dict | None:
-    r = common.requests.get(f"https://api.company-information.service.gov.uk/company/{number}", auth=(common.COMPANIES_HOUSE_KEY, ""), timeout=20)
-    if r.status_code == 404:
-        return None
-    r.raise_for_status()
-    return r.json()
-
-
-def classify_company(name: str, number: str | None, site_text: str, profile: dict | None) -> tuple[str, str] | None:
-    """Only says 'corporate' on strong evidence: the company number is printed on their own website, Companies House
-    shows it active with a corporate type, and the names agree. Anything weaker goes to a person."""
-    if not number or not profile or profile.get("type") not in CORPORATE or profile.get("company_status") != "active":
-        return None
-    clean = lambda s: re.sub(r"\b(ltd|limited|llp|plc)\b|[^a-z0-9 ]", "", (s or "").lower()).strip()  # noqa: E731
-    on_site = number.lstrip("0") in re.sub(r"\s", "", site_text)
-    alike = SequenceMatcher(None, clean(name), clean(profile.get("company_name"))).ratio()
-    if on_site and (alike >= 0.6 or clean(profile.get("company_name")) in clean(site_text)):
-        return "corporate", f"Companies House {number} active ({profile['type']}); number printed on their website"
-    return None
-
-
-def qualify() -> dict:
-    import leads
-    if not common.COMPANIES_HOUSE_KEY:
-        raise RuntimeError("COMPANIES_HOUSE_KEY is not set")
-    done = people = 0
-    for p in q("""SELECT p.lead_id,p.company_number,l.name,l.website FROM hq.prospects p JOIN public.out_leads l ON l.id=p.lead_id WHERE p.subscriber_type='unknown' AND p.stage IN ('Researching','Qualified')
-                  AND NOT EXISTS (SELECT 1 FROM hq.events e WHERE e.lead_id=p.lead_id AND e.type='class_checked' AND e.at>now()-interval '30 days') LIMIT 40;"""):
-        text = "".join(leads._get(leads.urljoin(p["website"], path)) for path in ("", "/contact", "/privacy-policy", "/terms")) if p["website"] else ""
-        text = re.sub(r"<[^>]+>", " ", text)
-        num = p["company_number"] or next(iter(re.findall(r"(?:company|registration|registered)[^0-9]{0,40}(\d{8})", text, re.I)), None)
-        prof = company_profile(num) if num else None
-        got = classify_company(p["name"], num, text, prof)
-        if got:
-            call("api", "classify", json.dumps({"id": p["lead_id"], "type": got[0], "evidence": got[1], "company_number": num, "legal_name": prof["company_name"],
-                                                 "company_type": prof["type"], "company_status": prof["company_status"], "by": "worker"}))
-            done += 1
-        else:
-            x("UPDATE hq.prospects SET next_action='Check company type by hand',next_action_at=current_date WHERE lead_id=%s AND next_action IS NULL;", (p["lead_id"],))
-            people += 1
-        call("log", "class_checked", p["lead_id"], "worker", json.dumps({"number": num}))
-        call("rescore", p["lead_id"])
-    return {"confirmed": done, "need_a_person": people}
-
-
 def schedule() -> dict:
     return {"queued": call("schedule")}
 
@@ -272,7 +210,8 @@ def send_tests() -> int:
     return len(rows)
 
 
-JOBS = {f.__name__: f for f in (enrich, qualify, schedule, send, replies, meetings, sales_tasks, onboarding, implementation, health, weekly)}
+RESEARCH = ("discover", "enrich", "qualify", "daily")
+JOBS = {f.__name__: f for f in (discover, enrich, qualify, daily, schedule, send, replies, meetings, sales_tasks, onboarding, implementation, health, weekly)}
 
 
 # ---------------------------------------------------------------- runner
@@ -307,12 +246,22 @@ def due() -> list[str]:
     rows = q("""SELECT name FROM hq.jobs j WHERE enabled AND coalesce(last_ok_at,'-infinity')<=now()-make_interval(mins=>every_minutes-2)
                 AND NOT EXISTS (SELECT 1 FROM hq.job_runs r WHERE r.job=j.name AND r.status='failed' AND r.started_at>now()-interval '14 minutes');""")
     names = {r["name"] for r in rows}
-    return [n for n in ("replies", "enrich", "qualify", "schedule", "send", "meetings", "onboarding", "sales_tasks", "implementation", "weekly", "health") if n in names]
+    return [n for n in ("replies", "discover", "enrich", "qualify", "schedule", "send", "meetings", "onboarding", "sales_tasks", "implementation", "daily", "weekly", "health") if n in names]
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--test"]:
         print(send_tests(), "test emails sent to you")
         sys.exit()
+    if sys.argv[1:] == ["--research"]:        # what the pictoflex-acquisition job runs: research only, it can't send
+        for f in acquire.migrate():
+            log.info("Database updated: %s", f)
+        if acquire.setting("research_enabled", False) is not True:
+            log.info("Research is paused in HQ. Nothing done.")
+            sys.exit()
+        bad = [job for job in due() if job in RESEARCH and log.info("Starting %s", job) is None and run_job(job) == "failed"]
+        for r in q("SELECT job,status,detail,error FROM (SELECT DISTINCT ON (job) * FROM hq.job_runs WHERE started_at>now()-interval '1 hour' ORDER BY job,id DESC) z ORDER BY id;"):
+            log.info("%s: %s %s %s", r["job"], r["status"], json.dumps(r["detail"]), r["error"] or "")
+        sys.exit(1 if bad else 0)
     for job in (sys.argv[1:] or due()):
         log.info("%s: %s", job, run_job(job))

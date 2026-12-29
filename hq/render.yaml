@@ -1,0 +1,35 @@
+# Research only. Keys are copied from the paused outreach job by reference, so no secret is written here.
+# The Gmail login is deliberately left out: this job cannot send email.
+services:
+  - type: cron
+    name: pictoflex-acquisition
+    runtime: python
+    plan: starter
+    region: frankfurt
+    repo: https://github.com/finlytic1-cloud/yumo-pictoflex-pipeline
+    branch: hq-operating-system
+    autoDeployTrigger: "off"
+    schedule: "20 6,9,12,15,18 * * *"
+    buildCommand: pip install -r hq/requirements.txt
+    startCommand: python -m hq.worker --research
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: RESEARCH_MODEL
+        value: claude-haiku-5-5
+      - key: SUPABASE_DB_HOST
+        fromService: {type: cron, name: pictoflex-outreach, envVarKey: SUPABASE_DB_HOST}
+      - key: SUPABASE_DB_PORT
+        fromService: {type: cron, name: pictoflex-outreach, envVarKey: SUPABASE_DB_PORT}
+      - key: SUPABASE_DB_USER
+        fromService: {type: cron, name: pictoflex-outreach, envVarKey: SUPABASE_DB_USER}
+      - key: SUPABASE_DB_PASSWORD
+        fromService: {type: cron, name: pictoflex-outreach, envVarKey: SUPABASE_DB_PASSWORD}
+      - key: SUPABASE_DB_NAME
+        fromService: {type: cron, name: pictoflex-outreach, envVarKey: SUPABASE_DB_NAME}
+      - key: GOOGLE_API_KEY
+        fromService: {type: cron, name: pictoflex-outreach, envVarKey: GOOGLE_API_KEY}
+      - key: COMPANIES_HOUSE_KEY
+        fromService: {type: cron, name: pictoflex-outreach, envVarKey: COMPANIES_HOUSE_KEY}
+      - key: ANTHROPIC_API_KEY
+        fromService: {type: cron, name: pictoflex-outreach, envVarKey: ANTHROPIC_API_KEY}
