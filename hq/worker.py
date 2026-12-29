@@ -193,6 +193,9 @@ def health() -> dict:
     return {"late": len(late), "open_alerts": len(fresh)}
 
 
+LABEL = {"old_sent": "Sent by the old campaign", "sent": "Emails sent", "partners": "Suppliers spoken to", "calls": "Discovery calls held"}
+
+
 def weekly() -> dict:
     """This week so far, plus last week once it's finished. Rewritten each run, so a rerun can't double anything."""
     today = q1("SELECT (now() AT TIME ZONE 'Europe/London')::date AS d;")["d"]
@@ -201,8 +204,8 @@ def weekly() -> dict:
         body = call("weekly_report", m)
         x("INSERT INTO hq.reports (week_start,body) VALUES (%s,%s) ON CONFLICT (week_start) DO UPDATE SET body=excluded.body;", (m, json.dumps(body)))
         if m != monday:
-            keys = ("researched", "qualified", "sent", "old_sent", "replies", "calls", "demos", "proposals", "won", "lost", "job_failures")
-            tell_ronak(f"weekly:{m}", f"Weekly report for {m.day} {m:%B}", [f"{'Sent by the old campaign' if k == 'old_sent' else k.replace('_', ' ').capitalize()}: {body[k]}" for k in keys], "info", "manage")
+            keys = ("researched", "qualified", "sent", "old_sent", "calls_made", "visits", "letters", "partners", "replies", "calls", "demos", "proposals", "won", "lost", "job_failures")
+            tell_ronak(f"weekly:{m}", f"Weekly report for {m.day} {m:%B}", [f"{LABEL.get(k, k.replace('_', ' ').capitalize())}: {body[k]}" for k in keys], "info", "manage")
     return {"week": str(monday)}
 
 

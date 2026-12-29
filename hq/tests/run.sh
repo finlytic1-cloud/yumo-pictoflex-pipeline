@@ -14,3 +14,4 @@ python3 -c "from hq import worker,acquire;print(acquire.migrate(),acquire.migrat
 python3 hq/tests/test_hq.py
 python3 hq/tests/test_acquire.py
 python3 hq/tests/test_life.py
+python3 hq/tests/test_reach.py
