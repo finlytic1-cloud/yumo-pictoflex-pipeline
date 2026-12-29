@@ -1,0 +1,32 @@
+-- one list, one Update button: a firm's stage follows what Ronak logs
+ALTER TABLE hq.touches DROP CONSTRAINT touches_channel_check; ALTER TABLE hq.touches ADD CONSTRAINT touches_channel_check CHECK (channel IN ('call','visit','letter','linkedin','message'));
+CREATE OR REPLACE FUNCTION hq.can_call(lead int) RETURNS text LANGUAGE sql STABLE SET search_path='' AS $$
+ SELECT CASE WHEN p.opted_out OR p.stage='Suppressed' OR EXISTS (SELECT 1 FROM hq.suppression s WHERE hq.digits(s.phone)=hq.digits(hq.phone_of(lead)) AND s.phone IS NOT NULL) THEN 'Asked not to be contacted' WHEN hq.phone_of(lead) IS NULL THEN 'No number'
+  WHEN (SELECT t.result FROM hq.touches t WHERE t.lead_id=lead AND t.result NOT IN ('No answer','Letter posted') ORDER BY t.id DESC LIMIT 1) IN ('Asked me to call back','Interested','Meeting booked','Proposal sent','Signed') THEN 'ok'      -- they've asked to hear from him
+  WHEN f.tps_ok IS FALSE THEN 'On the do not call list' WHEN f.tps_ok IS NULL THEN 'Check first' WHEN f.tps_at<now()-interval '28 days' THEN 'Check again' ELSE 'ok' END
+ FROM hq.prospects p LEFT JOIN hq.reach_firm f USING (lead_id) WHERE p.lead_id=lead $$;
+CREATE OR REPLACE FUNCTION hq.reach_week(monday date) RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $$
+ SELECT jsonb_build_object('calls_made',count(*) FILTER (WHERE channel='call'),'visits',count(*) FILTER (WHERE channel='visit' AND lead_id IS NOT NULL),'letters',count(*) FILTER (WHERE channel='letter'),'partners',count(DISTINCT partner_id),'linkedin',count(*) FILTER (WHERE channel='linkedin'),'reach_interested',count(DISTINCT lead_id) FILTER (WHERE result IN ('Interested','Meeting booked')))
+ FROM hq.touches WHERE at>=monday::timestamp AT TIME ZONE 'Europe/London' AND at<(monday+7)::timestamp AT TIME ZONE 'Europe/London' $$;
+CREATE OR REPLACE FUNCTION hq.reach(a text, d jsonb DEFAULT '{}') RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $$ DECLARE i int:=nullif(d->>'id','')::int; n int; m int; r text; st text; BEGIN CASE a
+WHEN 'snapshot' THEN RETURN jsonb_build_object(
+  'firms',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.lead_id,'route',f.route,'phone',hq.phone_of(p.lead_id),'call',hq.can_call(p.lead_id),'checked',f.tps_at,'log',(SELECT coalesce(jsonb_agg(jsonb_build_object('at',t.at,'how',t.channel,'result',t.result,'note',t.note) ORDER BY t.id DESC),'[]') FROM hq.touches t WHERE t.lead_id=p.lead_id))),'[]') FROM hq.prospects p LEFT JOIN hq.reach_firm f USING (lead_id)),
+  'partners',(SELECT coalesce(jsonb_agg(to_jsonb(x)||jsonb_build_object('last',(SELECT to_jsonb(t) FROM hq.touches t WHERE t.partner_id=x.id ORDER BY t.id DESC LIMIT 1)) ORDER BY x.id),'[]') FROM hq.partners x),'week',hq.reach_week(date_trunc('week',now() AT TIME ZONE 'Europe/London')::date));
+WHEN 'tps_bulk' THEN IF coalesce(btrim(d->>'by'),'')='' THEN RAISE EXCEPTION 'Say which checking service you used'; END IF;
+  INSERT INTO hq.reach_firm (lead_id,tps_ok,tps_at,tps_by) SELECT p.lead_id,NOT EXISTS (SELECT 1 FROM regexp_split_to_table(coalesce(d->>'listed',''),E'[\n,;]+') z WHERE hq.digits(z)<>'' AND hq.digits(z)=hq.digits(hq.phone_of(p.lead_id))),now(),d->>'by' FROM hq.prospects p WHERE hq.phone_of(p.lead_id) IS NOT NULL AND p.created_at<=coalesce((d->>'before')::timestamptz,now())
+  ON CONFLICT (lead_id) DO UPDATE SET tps_ok=excluded.tps_ok,tps_at=excluded.tps_at,tps_by=excluded.tps_by; SELECT count(*) FILTER (WHERE tps_ok),count(*) FILTER (WHERE NOT tps_ok) INTO n,m FROM hq.reach_firm;
+  PERFORM hq.log('tps_check',NULL,'Ronak',jsonb_build_object('by',d->>'by','clear',n,'listed',m)); RETURN jsonb_build_object('clear',n,'listed',m);
+WHEN 'log' THEN IF coalesce(d->>'result','')='' THEN RAISE EXCEPTION 'Choose what happened'; END IF;
+  IF d->>'channel'='call' AND coalesce(d->>'asked','')<>'true' THEN r:=hq.can_call(i); IF r<>'ok' THEN RAISE EXCEPTION '%',CASE r WHEN 'Check first' THEN 'Check this number against the do not call lists first' WHEN 'Check again' THEN 'The last do not call check is over 28 days old. Check again first' ELSE r END; END IF; END IF;
+  IF EXISTS (SELECT 1 FROM hq.prospects WHERE lead_id=i AND (opted_out OR stage='Suppressed')) THEN RAISE EXCEPTION 'This firm asked not to be contacted'; END IF;
+  INSERT INTO hq.touches (lead_id,channel,result,note,next_at) VALUES (i,d->>'channel',d->>'result',nullif(btrim(d->>'note'),''),nullif(d->>'next','')::date);
+  UPDATE hq.prospects SET last_contact_at=now(),next_action=CASE WHEN nullif(d->>'next','') IS NOT NULL THEN coalesce(nullif(btrim(d->>'note'),''),'Follow up') ELSE NULL END,next_action_at=nullif(d->>'next','')::date,updated_at=now() WHERE lead_id=i;
+  PERFORM hq.log('touch_'||(d->>'channel'),i,'Ronak',d-'id');
+  -- the pipeline stage follows what happened, and never slides backwards on its own
+  st:=CASE d->>'result' WHEN 'Interested' THEN 'Replied' WHEN 'Meeting booked' THEN 'Discovery booked' WHEN 'Proposal sent' THEN 'Proposal sent' WHEN 'Signed' THEN 'Won' WHEN 'Not interested' THEN 'Lost' ELSE 'Contacted' END;
+  IF d->>'result'<>'Don''t contact again' AND (st IN ('Won','Lost') OR (SELECT pos FROM hq.stages WHERE name=st)>(SELECT CASE WHEN NOT z.open OR z.name='Nurture' THEN 0 ELSE z.pos END FROM hq.prospects p JOIN hq.stages z ON z.name=p.stage WHERE p.lead_id=i)) THEN PERFORM hq.set_stage(i,st,'Ronak',CASE WHEN st='Lost' THEN coalesce(nullif(btrim(d->>'note'),''),'Not interested') END); END IF; IF d->>'result'='Don''t contact again' THEN PERFORM hq.suppress(i,'asked not to be contacted','Ronak'); END IF; RETURN '{"ok":true}';
+WHEN 'partner_log' THEN INSERT INTO hq.touches (partner_id,channel,result,note,next_at) VALUES (i,coalesce(d->>'channel','visit'),d->>'status',nullif(btrim(d->>'note'),''),nullif(d->>'next','')::date);
+  UPDATE hq.partners SET status=d->>'status',contact=coalesce(nullif(btrim(d->>'contact'),''),contact) WHERE id=i; RETURN '{"ok":true}';
+WHEN 'partner_add' THEN IF coalesce(btrim(d->>'name'),'')='' THEN RAISE EXCEPTION 'Add a name'; END IF; INSERT INTO hq.partners (name,area,what) VALUES (btrim(d->>'name'),d->>'area',d->>'what') ON CONFLICT DO NOTHING; IF NOT FOUND THEN RAISE EXCEPTION 'That supplier is already there'; END IF; RETURN '{"ok":true}';
+WHEN 'route' THEN INSERT INTO hq.reach_firm (lead_id,route) VALUES (i,nullif(d->>'route','')) ON CONFLICT (lead_id) DO UPDATE SET route=excluded.route; RETURN '{"ok":true}';
+ELSE RAISE EXCEPTION 'Unknown action %',a; END CASE; END $$;
