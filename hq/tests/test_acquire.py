@@ -93,6 +93,10 @@ ok("your email is kept", o["contact_email"] == "jane@oakfit.co.uk" and o["contac
 api("save_prospect", id=B, email="typed@bathco.co.uk"); x("UPDATE hq.research SET next_try_at=now(),status='pending' WHERE lead_id=%s;", (B,)); w.run_job("enrich"); ok("a different address isn't marked checked", P(B)["contact_email"] == "typed@bathco.co.uk" and P(B)["contact_verified_at"] is None)
 api("save_prospect", id=O, email="jane@oakfit.co.uk", decision_maker="Jane S", region="Redhill", phone=o["contact_phone"]); ok("saving a form unchanged locks nothing extra", "contact_phone" not in P(O)["manual_fields"], P(O)["manual_fields"])
 
+x("UPDATE hq.prospects SET subscriber_type='corporate',class_evidence='x',class_verified_at=now(),class_verified_by='worker',decision_maker='A B',manual_fields='{}',company_checked_at=NULL,stage='Researching' WHERE lead_id=%s;", (B,)); x("SELECT hq.qualify(%s);", (B,)); up = P(B)["stage"]
+site("bathco.co.uk", "Bathco renovates bathrooms for homeowners. info@bathco.co.uk Franchise opportunities"); x("UPDATE hq.research SET next_try_at=now(),status='pending' WHERE lead_id=%s;", (B,)); w.run_job("enrich"); w.run_job("qualify"); ok("franchise branch: check withdrawn and moved back", up == "Qualified" and P(B)["subscriber_type"] == "unknown" and P(B)["stage"] == "Researching" and "franchise" in P(B)["qualification"]["why"], (up, P(B)["subscriber_type"], P(B)["stage"], P(B)["qualification"]))
+ok("franchisor-like name isn't enough", w.classify_company("Dream Doors Croydon", "03924954", "03924954", {"type": "ltd", "company_status": "active", "company_name": "DREAM DOORS LTD"}) is None)
+
 # limits and switches
 acq("limit", key="searches_per_day", value=0); n = len(CALLS); w.run_job("discover"); ok("search limit holds", len(CALLS) == n); ok("limits have a ceiling", "too high" in err(lambda: acq("limit", key="research_per_day", value=1000))); acq("limit", key="searches_per_day", value=20)
 x("INSERT INTO hq.api_usage VALUES (current_date,'google places',900) ON CONFLICT (day,service) DO UPDATE SET calls=900;"); n = len(CALLS); w.run_job("discover"); ok("stays inside Google's free allowance", len(CALLS) == n)

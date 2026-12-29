@@ -361,6 +361,8 @@ def research(site: str) -> tuple[dict, list]:
     f.update(ai)
     f["opportunities"] = opportunities(f)
     f["numbers"] = [{"v": n, "src": u} for n, u in company_numbers(pages)][:3]
+    chain = next((p["url"] for p in pages if re.search(r"(?i)\bfranchis(e|es|ee|ees|ing|or)\b", p["text"])), None)
+    f["franchise"] = {"v": "Mentions franchises", "src": chain} if chain else None
     f["postcodes"] = sorted({(a + b).upper() for p in pages for a, b in POSTCODE.findall(p["text"])})[:10]
     today = dt.date.today().isoformat()
     return {k: v for k, v in f.items() if v is not None}, [{"url": p["url"], "read": today} for p in pages]
@@ -491,13 +493,15 @@ def classify_company(name: str, number: str | None, site_text: str, profile: dic
         return None
     on_site = number.lstrip("0") in re.sub(r"\s", "", site_text)
     alike = SequenceMatcher(None, clean(name), clean(profile.get("company_name"))).ratio()
-    if on_site and (alike >= 0.6 or (clean(profile.get("company_name")) and clean(profile.get("company_name")) in clean(site_text))):
+    if on_site and (alike >= 0.85 or (clean(profile.get("company_name")) and clean(profile.get("company_name")) in clean(site_text))):
         return "corporate", f"Companies House {number} active ({profile['type']}); number printed on their website"
     return None
 
 
 def check_company(name: str, f: dict, known: str | None) -> dict:
     legal, posts = (f.get("legal_name") or {}).get("v"), set(f.get("postcodes") or [])
+    if f.get("franchise"):       # the number on the site is usually the franchisor's, not the local owner's
+        return {"verified": False, "evidence": "Part of a franchise, so the local branch may be a separate business or sole trader: check by hand"}
     for n in f.get("numbers") or []:
         p = ch("/company/" + n["v"])
         got = classify_company(name, n["v"], n["v"] + " " + (legal or ""), p)
