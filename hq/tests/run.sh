@@ -13,3 +13,4 @@ export SUPABASE_DB_HOST=localhost SUPABASE_DB_PORT=5499 SUPABASE_DB_USER=postgre
 python3 -c "from hq import worker,acquire;print(acquire.migrate(),acquire.migrate())"
 python3 hq/tests/test_hq.py
 python3 hq/tests/test_acquire.py
+python3 hq/tests/test_life.py

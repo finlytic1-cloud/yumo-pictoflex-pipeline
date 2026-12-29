@@ -380,6 +380,13 @@ def places(query: str, area: str) -> list[dict]:
     return r.json().get("places", [])
 
 
+def next_search(k: int) -> tuple[str, str]:
+    """Every search moves to a new area, alternating near London and the rest of the UK, and each pair comes up once per full round."""
+    near, far = AREAS[:39], AREAS[39:]
+    order = [a for i in range(max(len(near), len(far))) for a in (near[i:i + 1] + far[i:i + 1])]
+    return QUERIES[(k // len(order) + k % len(order)) % len(QUERIES)], order[k % len(order)]
+
+
 def discover() -> dict:
     out = dict(discovered=0, updated=0, rejected=0, flagged=0, duplicates=0, searches=0)
     if not common.GOOGLE_API_KEY:
@@ -389,7 +396,7 @@ def discover() -> dict:
     room = min(int(setting("searches_per_day", 20)) - today, int(setting("places_month_cap", 900)) - used_month("google places")["calls"], int(os.environ.get("RESEARCH_SEARCHES", "3")))
     while out["searches"] < room and waiting < 60:
         k = int(setting("discover_cursor", 0))
-        query, area = QUERIES[k % len(QUERIES)], AREAS[(k // len(QUERIES)) % len(AREAS)]
+        query, area = next_search(k)
         found = places(query, area)
         out["searches"] += 1
         for p in found:

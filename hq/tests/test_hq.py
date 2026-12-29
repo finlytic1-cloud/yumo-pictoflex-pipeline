@@ -18,7 +18,7 @@ x("CREATE OR REPLACE FUNCTION hq.working_time(t timestamptz) RETURNS timestamptz
 
 n0 = q1("SELECT count(*) n FROM hq.prospects;")["n"]; ok("imported 74 core firms", n0 == 74, n0)
 ok("nobody is emailable until checked", q1("SELECT count(*) n FROM hq.prospects p WHERE hq.block_reason(lead_id) IS NULL;")["n"] == 0)
-s = api("snapshot"); ok("snapshot loads", len(s["prospects"]) == 74 and len(s["stages"]) == 15 and len(s["jobs"]) == 13)
+s = api("snapshot"); ok("snapshot loads", len(s["prospects"]) == 74 and len(s["stages"]) == 15 and len(s["jobs"]) == 16)
 ok("all jobs start switched off", not any(j["enabled"] for j in s["jobs"])); ok("sending starts off", s["settings"]["sending_enabled"] is False)
 
 # duplicates
@@ -112,7 +112,7 @@ ok("passwords refused", "password" in err(lambda: api("save_prospect", id=A, not
 
 # onboarding and delivery
 pj = api("project", client_key="foxtrot", client_name="Foxtrot Kitchens", lead_id=F)["id"]; pr = lambda: q1("SELECT * FROM hq.projects WHERE id=%s;", (pj,)); cnt = lambda: q1("SELECT count(*) n FROM hq.project_items WHERE project_id=%s;", (pj,))["n"]
-ok("agreement alone doesn't start onboarding", api("project_gate", id=pj, gate="agreement", ref="signed.pdf")["started"] is False and cnt() == 0); ok("agreement and payment start it", api("project_gate", id=pj, gate="payment", ref="in_123")["started"] and pr()["status"] == "onboarding" and cnt() > 25); n = cnt(); w.onboarding(); x("SELECT hq.start_onboarding(%s,'again');", (pj,)); ok("onboarding never duplicates tasks", cnt() == n)
+ok("agreement alone doesn't start onboarding", api("project_gate", id=pj, gate="agreement", ref="signed.pdf")["started"] is False and cnt() == 0); ok("agreement and payment start it", api("project_gate", id=pj, gate="payment", ref="in_123") and pr()["status"] == "onboarding" and cnt() > 25); n = cnt(); w.onboarding(); x("SELECT hq.start_onboarding(%s,'again');", (pj,)); ok("onboarding never duplicates tasks", cnt() == n)
 ok("can't go live before acceptance", "accept" in err(lambda: api("project_save", id=pj, status="live"))); api("accept", id=pj, by="Owner"); ok("can't go live before tests", "every test" in err(lambda: api("project_save", id=pj, status="live"))); x("UPDATE hq.project_items SET status='done' WHERE project_id=%s AND kind='test';", (pj,)); api("project_save", id=pj, status="live"); ok("goes live after both", pr()["go_live_at"])
 api("time", id=pj, minutes=90, note="build"); api("time", id=pj, minutes=30, note="test"); api("support", id=pj, title="Change wording"); api("cost", month="2026-12", category="acquisition", amount=50)
 

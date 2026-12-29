@@ -142,14 +142,14 @@ def replies() -> dict:
     return out
 
 
-def tell_ronak(key: str, subject: str, lines: list[str]) -> bool:
-    """One reminder email to Ronak per key. Never goes to anyone else."""
-    if not lines or q1("SELECT 1 FROM hq.events WHERE dedupe_key=%s;", (key,)):
+def tell_ronak(key: str, subject: str, lines: list[str], level: str = "action", tab: str = "today") -> bool:
+    """One notice per key, shown in HQ. Also emailed to Ronak when this job has his inbox. Never goes to anyone else."""
+    if not lines or not call("notice", key, subject, "\n".join(lines), level, tab):
         return False
-    import inbox as old
-    if not old.notify(subject, "\n".join(lines)):
-        raise RuntimeError("Reminder email could not be sent")
     call("log", "reminder", None, "worker", json.dumps({"subject": subject}), key)
+    if common.INBOXES:
+        import inbox as old
+        old.notify(subject, "\n".join(lines))      # best effort: the notice in HQ is the record
     return True
 
 
@@ -194,11 +194,52 @@ def health() -> dict:
 
 
 def weekly() -> dict:
-    monday = dt.date.today() - dt.timedelta(days=dt.date.today().weekday())
-    body = call("metrics", json.dumps({}))
-    x("INSERT INTO hq.reports (week_start,body) VALUES (%s,%s) ON CONFLICT (week_start) DO UPDATE SET body=excluded.body;", (monday, json.dumps(body)))
-    keys = ("researched", "qualified", "sent", "bounced", "positive", "negative", "opt_outs", "disc_booked", "disc_attended", "proposals", "won", "lost")
-    return {"sent": tell_ronak(f"weekly:{monday}", "Weekly management report", [f"{k.replace('_', ' ')}: {body[k]}" for k in keys] + ["", "Totals so far. Full view is in HQ, under Management."])}
+    """This week so far, plus last week once it's finished. Rewritten each run, so a rerun can't double anything."""
+    today = q1("SELECT (now() AT TIME ZONE 'Europe/London')::date AS d;")["d"]
+    monday = today - dt.timedelta(days=today.weekday())
+    for m in (monday - dt.timedelta(days=7), monday):
+        body = call("weekly_report", m)
+        x("INSERT INTO hq.reports (week_start,body) VALUES (%s,%s) ON CONFLICT (week_start) DO UPDATE SET body=excluded.body;", (m, json.dumps(body)))
+        if m != monday:
+            keys = ("researched", "qualified", "sent", "replies", "calls", "demos", "proposals", "won", "lost", "job_failures")
+            tell_ronak(f"weekly:{m}", f"Weekly report for {m.day} {m:%B}", [f"{k.replace('_', ' ').capitalize()}: {body[k]}" for k in keys], "info", "manage")
+    return {"week": str(monday)}
+
+
+def lifecycle() -> dict:
+    return call("lifecycle_tick", q1("SELECT (now() AT TIME ZONE 'Europe/London')::date AS d;")["d"])
+
+
+def backup() -> dict:
+    r = call("take_snapshot", q1("SELECT (now() AT TIME ZONE 'Europe/London')::date AS d;")["d"])
+    if r["failed_check"]:
+        raise RuntimeError(f"{r['failed_check']} copies didn't match the live records")
+    return r
+
+
+def client_email() -> dict:
+    """Sends client emails Ronak has approved. Off by default, and does nothing without the switch and an inbox."""
+    for m in q("SELECT id FROM hq.client_messages WHERE status='sending' AND claimed_at<now()-interval '15 minutes';"):
+        call("alert", f"cstuck:{m['id']}", "client_email", "A client email may or may not have gone. Check the Sent folder before sending again.")
+    if not common.INBOXES:
+        raise RuntimeError("No sending inbox is configured")
+    n = 0
+    with common.cursor(commit=True) as cur:
+        cur.execute("SELECT * FROM hq.claim_client_email();")
+        batch = cur.fetchall()
+    for m in batch:
+        try:
+            deliver(common.INBOXES[0], m["to_email"], m["subject"], m["body"], make_msgid(domain=common.INBOXES[0]["email"].split("@")[1]), None)
+        except (common.requests.ConnectionError, OSError) as exc:
+            x("UPDATE hq.client_messages SET status=CASE WHEN attempts<3 THEN 'approved' ELSE 'failed' END,error=%s WHERE id=%s;", (str(exc)[:200], m["id"]))
+            if m["attempts"] >= 3:
+                call("alert", f"cfail:{m['id']}", "client_email", f"A client email failed three times: {m['subject']}")
+            continue
+        x("UPDATE hq.client_messages SET status='approved' WHERE id=%s;", (m["id"],))
+        call("life", "message_sent", json.dumps({"id": m["id"]}))
+        x("UPDATE hq.client_messages SET sent_how='automatic' WHERE id=%s;", (m["id"],))
+        n += 1
+    return {"sent": n}
 
 
 def send_tests() -> int:
@@ -211,7 +252,8 @@ def send_tests() -> int:
 
 
 RESEARCH = ("discover", "enrich", "qualify", "daily")
-JOBS = {f.__name__: f for f in (discover, enrich, qualify, daily, schedule, send, replies, meetings, sales_tasks, onboarding, implementation, health, weekly)}
+INTERNAL = ("lifecycle", "onboarding", "meetings", "sales_tasks", "implementation", "weekly", "backup", "health")      # tidy-up and reminders inside HQ: none can contact anyone
+JOBS = {f.__name__: f for f in (discover, enrich, qualify, daily, lifecycle, backup, client_email, schedule, send, replies, meetings, sales_tasks, onboarding, implementation, health, weekly)}
 
 
 # ---------------------------------------------------------------- runner
@@ -246,20 +288,20 @@ def due() -> list[str]:
     rows = q("""SELECT name FROM hq.jobs j WHERE enabled AND coalesce(last_ok_at,'-infinity')<=now()-make_interval(mins=>every_minutes-2)
                 AND NOT EXISTS (SELECT 1 FROM hq.job_runs r WHERE r.job=j.name AND r.status='failed' AND r.started_at>now()-interval '14 minutes');""")
     names = {r["name"] for r in rows}
-    return [n for n in ("replies", "discover", "enrich", "qualify", "schedule", "send", "meetings", "onboarding", "sales_tasks", "implementation", "daily", "weekly", "health") if n in names]
+    return [n for n in ("replies", "discover", "enrich", "qualify", "schedule", "send", "meetings", "onboarding", "lifecycle", "client_email", "sales_tasks", "implementation", "daily", "weekly", "backup", "health") if n in names]
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--test"]:
         print(send_tests(), "test emails sent to you")
         sys.exit()
-    if sys.argv[1:] == ["--research"]:        # what the pictoflex-acquisition job runs: research only, it can't send
+    if sys.argv[1:] == ["--research"]:        # what the pictoflex-acquisition job runs: research and internal jobs. It can't send
         for f in acquire.migrate():
             log.info("Database updated: %s", f)
-        if acquire.setting("research_enabled", False) is not True:
-            log.info("Research is paused in HQ. Nothing done.")
-            sys.exit()
-        bad = [job for job in due() if job in RESEARCH and log.info("Starting %s", job) is None and run_job(job) == "failed"]
+        allowed = INTERNAL + (RESEARCH if acquire.setting("research_enabled", False) is True else ())
+        if len(allowed) == len(INTERNAL):
+            log.info("Research is paused in HQ. Internal jobs only.")
+        bad = [job for job in due() if job in allowed and log.info("Starting %s", job) is None and run_job(job) == "failed"]
         for r in q("SELECT job,status,detail,error FROM (SELECT DISTINCT ON (job) * FROM hq.job_runs WHERE started_at>now()-interval '1 hour' ORDER BY job,id DESC) z ORDER BY id;"):
             log.info("%s: %s %s %s", r["job"], r["status"], json.dumps(r["detail"]), r["error"] or "")
         sys.exit(1 if bad else 0)

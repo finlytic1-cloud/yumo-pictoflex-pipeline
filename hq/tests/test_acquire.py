@@ -52,6 +52,7 @@ WEB["https://fbonly.co.uk/"] = Res(302, loc="https://www.facebook.com/x"); WEB["
 site("deadmail.co.uk", "We fit kitchens. mail@deadmail.co.uk"); ok("domain without email fails the check", a.pick_email(a.read_site("https://deadmail.co.uk/"))["ok"] is False)
 
 ok("phone numbers spaced properly", [a.uk_phone(n) for n in ('02083940521', '01737123456', '01612345678', '07752250829', '08001078763')] == ['020 8394 0521', '01737 123456', '0161 234 5678', '07752 250829', '0800 107 8763'])
+pairs = [a.next_search(k) for k in range(len(a.AREAS) * len(a.QUERIES))]; ok("searches cover every area and trade once", len(set(pairs)) == len(pairs), len(set(pairs))); ok("half the searches are outside the London area", sum(p[1] in a.AREAS[39:] for p in pairs[:20]) == 10)
 # company rules
 base = {"company_number": "01111111", "company_name": "ACE HOMES LIMITED", "type": "ltd", "company_status": "active"}
 CHS["/search/companies?Ace Homes"] = {"items": [{"title": "ACE HOMES LIMITED", "company_number": "01111111", "company_status": "active", "address": {"postal_code": "CR0 1AA"}}]}; CHS["/company/01111111"] = base
@@ -101,8 +102,8 @@ ok("franchisor-like name isn't enough", w.classify_company("Dream Doors Croydon"
 acq("limit", key="searches_per_day", value=0); n = len(CALLS); w.run_job("discover"); ok("search limit holds", len(CALLS) == n); ok("limits have a ceiling", "too high" in err(lambda: acq("limit", key="research_per_day", value=1000))); acq("limit", key="searches_per_day", value=20)
 x("INSERT INTO hq.api_usage VALUES (current_date,'google places',900) ON CONFLICT (day,service) DO UPDATE SET calls=900;"); n = len(CALLS); w.run_job("discover"); ok("stays inside Google's free allowance", len(CALLS) == n)
 acq("limit", key="ai_month_cap_usd", value=0); ok("AI spending cap holds", "limit reached" in err(lambda: a.ask_claude("x"))); acq("limit", key="ai_month_cap_usd", value=5)
-import subprocess; run = lambda: subprocess.run([sys.executable, "-m", "hq.worker", "--research"], capture_output=True, text=True); r = run(); ok("pause switch stops everything", "paused in HQ" in r.stdout and r.returncode == 0, r.stdout + r.stderr)
-acq("pause", on="true"); x("UPDATE hq.jobs SET enabled=true;"); x("UPDATE hq.jobs SET last_ok_at=now() WHERE name IN ('discover','enrich','qualify');"); n = q1("SELECT coalesce(max(id),0) n FROM hq.job_runs;")["n"]; r = run(); ran = {z["job"] for z in q("SELECT job FROM hq.job_runs WHERE id>%s;", (n,))}; ok("research runner can never send, even with every job on", ran == {"daily"}, (ran, r.stderr[-300:]))
+import subprocess; run = lambda: subprocess.run([sys.executable, "-m", "hq.worker", "--research"], capture_output=True, text=True); r = run(); ok("pause switch stops research", "paused in HQ" in r.stdout and "Starting" not in r.stdout and r.returncode == 0, r.stdout + r.stderr)
+acq("pause", on="true"); x("UPDATE hq.jobs SET enabled=true;"); x("UPDATE hq.jobs SET last_ok_at=now() WHERE name IN ('discover','enrich','qualify');"); n = q1("SELECT coalesce(max(id),0) n FROM hq.job_runs;")["n"]; r = run(); ran = {z["job"] for z in q("SELECT job FROM hq.job_runs WHERE id>%s;", (n,))}; ok("research runner can never send, even with every job on", {"daily"} <= ran <= {"daily"} | set(w.INTERNAL) and not ran & {"send", "replies", "schedule", "client_email"}, (ran, r.stderr[-300:]))
 M = acq("snapshot")["today"]; ok("daily report matches records", M["added"] == 2 and M["duplicates"] == 2 and M["discovered"] == 11 and M["emails_sent"] >= 0 and M["cost_usd"] > 0, M); ok("report saved", q1("SELECT 1 FROM hq.daily_reports;"))
 
 # agent access
