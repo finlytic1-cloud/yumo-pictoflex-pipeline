@@ -431,8 +431,9 @@ def enrich() -> dict:
     end = time.time() + RUN_SECONDS
     if room <= 0:
         return {**out, "note": "daily limit reached"}
+    fresh = q1("SELECT count(*)::int AS n FROM hq.discoveries WHERE status='new' AND next_try_at<=now();")["n"]
     rows = q("""SELECT r.lead_id,NULL AS place_id,l.website AS site,NULL::jsonb AS google,NULL AS area FROM hq.research r JOIN public.out_leads l ON l.id=r.lead_id JOIN hq.prospects p ON p.lead_id=r.lead_id
-                WHERE l.website IS NOT NULL AND p.stage NOT IN ('Suppressed','Lost','Won') AND r.next_try_at<=now() AND (r.status='pending' OR (r.status='ok' AND r.checked_at<now()-interval '90 days')) ORDER BY p.score DESC NULLS LAST LIMIT %s;""", (room,))
+                WHERE l.website IS NOT NULL AND p.stage NOT IN ('Suppressed','Lost','Won') AND r.next_try_at<=now() AND (r.status='pending' OR (r.status='ok' AND r.checked_at<now()-interval '90 days')) ORDER BY p.score DESC NULLS LAST LIMIT %s;""", (room - min(fresh, room // 3),))      # a third of each batch goes to new finds
     rows += q("SELECT NULL::int AS lead_id,place_id,google->>'site' AS site,google,area FROM hq.discoveries WHERE status='new' AND next_try_at<=now() ORDER BY (google->>'points')::int DESC,found_at LIMIT %s;", (max(room - len(rows), 0),))
     for r in rows:
         if time.time() > end:
